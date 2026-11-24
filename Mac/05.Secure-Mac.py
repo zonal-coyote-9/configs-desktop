@@ -22,8 +22,10 @@ guessed at:
     System Integrity Protection on modern macOS and are no longer
     scriptable via 'defaults' - Apple locked this down specifically to
     prevent tools like this one from doing it silently.
-  - mDNS/Bonjour (the LLMNR/NetBIOS analogue) is SIP-protected and can't
-    be disabled without disabling SIP, which this script won't do.
+  - mDNS/Bonjour (the LLMNR/NetBIOS analogue) itself is SIP-protected and
+    can't be disabled without disabling SIP, which this script won't do.
+    The opt-in --bonjour category only stops this Mac *advertising* its
+    services, which is a plain preference.
   - There's no direct UAC analogue - macOS already requires
     authentication for admin actions at the OS level. --sudo covers the
     sudo side the same way the Fedora script does, minus the always-
@@ -38,6 +40,16 @@ CATEGORIES
       logging on.
       Restore: all three off (macOS's out-of-box default - the
       Application Firewall is OFF on a fresh Mac).
+
+  --firewall-strict
+      NOT included in --all - opt in explicitly. Only has an effect while
+      the Application Firewall is on (--firewall).
+      Harden: stops the firewall automatically allowing incoming
+      connections to software signed by Apple or an identified developer,
+      so macOS asks before any app can accept connections. Adds firewall
+      exceptions for sharingd and rapportd so AirDrop keeps working.
+      Restore: automatic allowing of signed software back on (macOS
+      default) and the two AirDrop exceptions removed.
 
   --filevault
       Harden: enables FileVault (disk encryption) if not already on. This
@@ -99,7 +111,9 @@ CATEGORIES
 
   --sudo
       Harden: sudo credential cache scoped per terminal (timestamp_type=tty),
-      sessions run through a pty, 3 password tries, and every sudo action
+      sessions run through a pty, 3 password tries, HOME no longer passed
+      through (so commands run with sudo don't read your own config files
+      as root), and every sudo action
       logged to /var/log/sudo.log - via a visudo-checked drop-in in
       /etc/sudoers.d, same as the Fedora script. Unlike Fedora, the cache
       timeout is NOT set to 0: the Mac scripts ask for your password once
@@ -141,6 +155,24 @@ CATEGORIES
       install anything pending; run 04.Update-Mac.py for that.
       Restore: settings removed (unconfigured), macOS defaults apply.
 
+  --homebrew
+      Skipped (with a message) if Homebrew isn't installed.
+      Harden: turns Homebrew's anonymous analytics off ('brew analytics
+      off') and sets HOMEBREW_NO_ANALYTICS=1 and
+      HOMEBREW_NO_INSECURE_REDIRECT=1 (refuse downloads that redirect from
+      HTTPS to HTTP) in the system-wide /etc/homebrew/brew.env, so they
+      apply to every account and shell.
+      Restore: analytics back on (Homebrew's default) and this script's
+      lines removed from brew.env (the file is deleted if nothing else is
+      left in it).
+
+  --terminal
+      Harden: turns on Secure Keyboard Entry in Terminal.app, which stops
+      other apps reading what you type in Terminal (passwords included).
+      Quit and reopen Terminal to apply. Some typing tools (e.g.
+      TextExpander) can't expand text in Terminal while it's on.
+      Restore: setting removed (macOS default: off).
+
   --edge
       Skipped entirely (with a message) if Microsoft Edge isn't installed
       (/Applications/Microsoft Edge.app not found).
@@ -150,7 +182,9 @@ CATEGORIES
       credit card autofill off, network prediction off, alternate error
       pages off, shopping assistant off, personalization reporting off,
       feedback prompts off, Do Not Track sent, diagnostic/usage reporting
-      off, Enhance Security Mode Balanced, startup boost off.
+      off, Enhance Security Mode Balanced, startup boost off, WebRTC
+      limited to the public interface (stops sites seeing your local or
+      VPN-internal IP address).
       Restore: all of the above policy keys removed, Edge's own defaults
       apply again.
       MECHANISM/CAVEAT: Edge is Chromium-based and reads managed policy
@@ -172,6 +206,39 @@ CATEGORIES
       forces HTTPS-Only mode. HTTPS-Only mode WILL break any plain-HTTP
       intranet/homelab page you browse to until reverted.
       Restore: all of the above removed, including HTTPS-Only mode.
+
+  --bonjour
+      NOT included in --all - opt in explicitly.
+      Harden: stops this Mac advertising its services (its name, and
+      things like file or screen sharing) to the local network over
+      Bonjour. It can still find other devices. Takes effect after a
+      restart. Other devices can no longer find this Mac as an AirPlay
+      receiver, or see printers and folders it shares.
+      Restore: setting removed (macOS default: advertising on).
+
+  --umask
+      NOT included in --all - opt in explicitly.
+      Harden: sets the default permissions for new files and folders to
+      077 (only you can read them) instead of macOS's 022 (every account
+      on the Mac can read them). Takes effect after a restart. Other
+      accounts - including a --separate-admin account - can no longer
+      read files you create, e.g. a Homebrew install you set up from your
+      own account.
+      Restore: setting removed (macOS default: 022).
+
+  --encrypted-dns
+      NOT included in --all - opt in explicitly.
+      Harden: creates a configuration profile that sends all DNS lookups
+      over HTTPS to Quad9 (a non-profit resolver that also blocks known
+      malware domains), so your network provider can't see or alter them.
+      macOS doesn't let scripts install profiles silently: the profile is
+      saved to ~/Downloads and opened, and you finish the install in
+      System Settings > General > Device Management. Names under the
+      internal domains in DNS_LOCAL_DOMAINS (nativehome.net) keep using
+      the network's own DNS server, since Quad9 can't see them. A VPN
+      that sets its own DNS takes priority while it's connected.
+      Restore: the profile is removed (macOS default: the network's DNS
+      server, unencrypted).
 
   --separate-admin
       NOT included in --all - opt in explicitly. Always runs last.
@@ -209,8 +276,9 @@ CATEGORIES
       restore, add back to) the admin group. Default: the current user.
 
   --all
-      Runs every category above EXCEPT --edge-strict and --separate-admin,
-      which are opt-in only.
+      Runs every category above EXCEPT the opt-in ones: --firewall-strict,
+      --edge-strict, --bonjour, --umask, --encrypted-dns and
+      --separate-admin.
 
   --restore-defaults
       Reverts the selected categories to macOS out-of-box defaults
@@ -229,6 +297,7 @@ EXAMPLES
   ./05.Secure-Mac.py --ssh --keep-ssh --keep-password-auth
   ./05.Secure-Mac.py --ssh --lockscreen --restore-defaults
   ./05.Secure-Mac.py --edge --edge-strict --report
+  ./05.Secure-Mac.py --firewall --firewall-strict --encrypted-dns
   ./05.Secure-Mac.py --separate-admin --new-admin localadmin
 """
 
@@ -237,11 +306,13 @@ import getpass
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -347,9 +418,12 @@ def print_table(rows, headers):
 # Firewall
 # ---------------------------------------------------------------------------
 
+FW = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+
+
 def category_firewall(mode):
     cat = "Firewall"
-    fw = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+    fw = FW
 
     def is_on(flag, word="enabled"):
         _, out, _ = sh(["sudo", fw, flag])
@@ -372,6 +446,60 @@ def category_firewall(mode):
         run(["sudo", fw, "--setstealthmode", "on"])
         run(["sudo", fw, "--setloggingmode", "on"])
         log(cat, "Application Firewall enabled, stealth mode on, logging on", "Done")
+
+
+# Firewall exceptions AirDrop needs once signed software is no longer allowed automatically.
+AIRDROP_DAEMONS = ["/usr/libexec/rapportd", "/usr/libexec/sharingd"]
+
+
+def _fw_allow_signed():
+    """Auto-allow state for (built-in, downloaded) signed software: 'on', 'off' or 'unknown'."""
+    _, out, _ = sh(["sudo", FW, "--getallowsigned"])
+    # e.g. "Automatically allow built-in signed software ENABLED."
+    #      "Automatically allow downloaded signed software DISABLED."
+    states = {}
+    for line in out.splitlines():
+        kind = "built-in" if "built-in" in line else "downloaded" if "downloaded" in line else None
+        if kind:
+            states[kind] = "off" if "DISABLED" in line.upper() else "on"
+    return states.get("built-in", "unknown"), states.get("downloaded", "unknown")
+
+
+def category_firewall_strict(mode):
+    cat = "FirewallStrict"
+
+    if mode == "report":
+        built_in, downloaded = _fw_allow_signed()
+        report_row(cat, "Auto-allow built-in signed software", "off", built_in)
+        report_row(cat, "Auto-allow downloaded signed software", "off", downloaded)
+        _, apps, _ = sh(["sudo", FW, "--listapps"])
+        for daemon in AIRDROP_DAEMONS:
+            report_row(cat, f"AirDrop exception ({Path(daemon).name})", "present",
+                       "present" if daemon in apps else "missing")
+        return
+
+    if mode == "restore":
+        run(["sudo", FW, "--setallowsigned", "on"])
+        run(["sudo", FW, "--setallowsignedapp", "on"])
+        for daemon in AIRDROP_DAEMONS:
+            sh(["sudo", FW, "--remove", daemon])
+        sh(["sudo", "pkill", "-HUP", "socketfilterfw"])  # reload; no-op if it isn't running
+        log(cat, "Signed software auto-allowed again, AirDrop exceptions removed",
+            "Reverted to macOS default")
+        return
+
+    run(["sudo", FW, "--setallowsigned", "off"])
+    run(["sudo", FW, "--setallowsignedapp", "off"])
+    for daemon in AIRDROP_DAEMONS:
+        run(["sudo", FW, "--add", daemon])
+        run(["sudo", FW, "--unblockapp", daemon])
+    sh(["sudo", "pkill", "-HUP", "socketfilterfw"])
+    log(cat, "Signed software no longer auto-allowed - macOS asks before an app accepts "
+             "incoming connections; AirDrop exceptions added", "Done")
+    _, state, _ = sh(["sudo", FW, "--getglobalstate"])
+    if "enabled" not in state.lower():
+        log(cat, "Note", "The Application Firewall is off, so this has no effect until it's on "
+                         "- run with --firewall too")
 
 
 # ---------------------------------------------------------------------------
@@ -603,6 +731,8 @@ SUDOERS_LINES = [
     "Defaults timestamp_type=tty",
     "Defaults use_pty",
     "Defaults passwd_tries=3",
+    # macOS's stock sudoers keeps HOME, so root reads the invoking user's dotfiles.
+    'Defaults env_keep -= "HOME"',
     'Defaults logfile="/var/log/sudo.log"',
 ]
 
@@ -617,6 +747,8 @@ def category_sudo(mode):
             return
         report_row(cat, "timestamp_type", "tty", "tty" if "timestamp_type=tty" in content else "unset")
         report_row(cat, "use_pty", "set", "set" if "use_pty" in content else "unset")
+        report_row(cat, "HOME kept for root", "no",
+                   "no" if 'env_keep -= "HOME"' in content else "yes")
         report_row(cat, "logfile", "/var/log/sudo.log",
                     "/var/log/sudo.log" if 'logfile="/var/log/sudo.log"' in content else "unset")
     elif mode == "restore":
@@ -633,7 +765,8 @@ def category_sudo(mode):
             run(["sudo", "install", "-m", "0440", "-o", "root", "-g", "wheel", tmp.name, SUDOERS_DROP_IN])
         finally:
             Path(tmp.name).unlink(missing_ok=True)
-        log(cat, "Per-terminal credential cache, pty required, actions logged to /var/log/sudo.log", "Done")
+        log(cat, "Per-terminal credential cache, pty required, HOME not kept, actions logged to "
+                 "/var/log/sudo.log", "Done")
 
 
 # ---------------------------------------------------------------------------
@@ -924,6 +1057,228 @@ def category_software_update(mode):
 
 
 # ---------------------------------------------------------------------------
+# Homebrew
+# ---------------------------------------------------------------------------
+
+BREW_ENV = Path("/etc/homebrew/brew.env")  # system-wide; every account's brew reads it
+BREW_ENV_COMMENT = "# Managed by 05.Secure-Mac.py --homebrew"
+BREW_ENV_SETTINGS = {
+    "HOMEBREW_NO_ANALYTICS": "1",
+    "HOMEBREW_NO_INSECURE_REDIRECT": "1",
+}
+
+
+def _brew_path():
+    found = shutil.which("brew")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew"):
+        if Path(candidate).exists():
+            return candidate
+    return None
+
+
+def _brew_env_lines():
+    """Lines of brew.env that this script doesn't manage."""
+    if not BREW_ENV.exists():
+        return []
+    return [line for line in BREW_ENV.read_text().splitlines()
+            if line.strip() != BREW_ENV_COMMENT
+            and line.split("=", 1)[0].strip() not in BREW_ENV_SETTINGS]
+
+
+def _brew_env_values():
+    values = {}
+    if BREW_ENV.exists():
+        for line in BREW_ENV.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip()
+    return values
+
+
+def _write_brew_env(lines):
+    run(["sudo", "mkdir", "-p", str(BREW_ENV.parent)])
+    run(["sudo", "tee", str(BREW_ENV)], input_text="\n".join(lines) + "\n")
+    run(["sudo", "chmod", "644", str(BREW_ENV)])
+
+
+def category_homebrew(mode):
+    cat = "Homebrew"
+    brew = _brew_path()
+    if not brew:
+        if mode == "report":
+            report_row(cat, "Homebrew installed", "yes", "no - category skipped")
+        else:
+            log(cat, "Skipped", "Homebrew is not installed")
+        return
+
+    if mode == "report":
+        _, state, _ = sh([brew, "analytics", "state"])
+        report_row(cat, "Analytics", "disabled",
+                   "disabled" if "analytics are disabled" in state.lower() else "enabled")
+        values = _brew_env_values()
+        for key, value in BREW_ENV_SETTINGS.items():
+            report_row(cat, f"{key} (brew.env)", value, values.get(key, "not set"))
+    elif mode == "restore":
+        kept = _brew_env_lines()
+        if any(line.strip() for line in kept):
+            _write_brew_env(kept)
+        elif BREW_ENV.exists():
+            run(["sudo", "rm", "-f", str(BREW_ENV)])
+        run([brew, "analytics", "on"])
+        log(cat, "Analytics on, this script's brew.env settings removed", "Reverted to Homebrew defaults")
+    else:
+        _write_brew_env(_brew_env_lines() + [BREW_ENV_COMMENT]
+                        + [f"{key}={value}" for key, value in BREW_ENV_SETTINGS.items()])
+        run([brew, "analytics", "off"])
+        log(cat, f"Analytics off; {', '.join(BREW_ENV_SETTINGS)} set in {BREW_ENV}", "Done")
+
+
+# ---------------------------------------------------------------------------
+# Terminal (Secure Keyboard Entry)
+# ---------------------------------------------------------------------------
+
+def category_terminal(mode):
+    cat = "Terminal"
+    if mode == "report":
+        report_row(cat, "Secure Keyboard Entry", "1",
+                   _defaults_read("com.apple.Terminal", "SecureKeyboardEntry"))
+    elif mode == "restore":
+        sh(["defaults", "delete", "com.apple.Terminal", "SecureKeyboardEntry"])
+        log(cat, "Secure Keyboard Entry", "Reverted to macOS default (off) - quit and reopen Terminal")
+    else:
+        run(["defaults", "write", "com.apple.Terminal", "SecureKeyboardEntry", "-bool", "true"])
+        log(cat, "Secure Keyboard Entry", "On - quit and reopen Terminal to apply")
+
+
+# ---------------------------------------------------------------------------
+# Bonjour advertising (opt-in)
+# ---------------------------------------------------------------------------
+
+MDNS_PLIST = "/Library/Preferences/com.apple.mDNSResponder"
+
+
+def category_bonjour(mode):
+    cat = "Bonjour"
+    if mode == "report":
+        report_row(cat, "Stop Bonjour advertising (NoMulticastAdvertisements)", "1",
+                   _defaults_read(MDNS_PLIST, "NoMulticastAdvertisements"))
+    elif mode == "restore":
+        sh(["sudo", "defaults", "delete", MDNS_PLIST, "NoMulticastAdvertisements"])
+        log(cat, "Bonjour advertising", "Reverted to macOS default (on) - restart to apply")
+    else:
+        run(["sudo", "defaults", "write", MDNS_PLIST, "NoMulticastAdvertisements", "-bool", "true"])
+        log(cat, "Bonjour advertising", "Off - restart to apply")
+
+
+# ---------------------------------------------------------------------------
+# Default file permissions / umask (opt-in)
+# ---------------------------------------------------------------------------
+
+LAUNCHD_USER_CONFIG = "/private/var/db/com.apple.xpc.launchd/config/user.plist"
+UMASK = "077"
+
+
+def _user_umask():
+    rc, out, _ = sh(["sudo", "/usr/libexec/PlistBuddy", "-c", "Print :Umask", LAUNCHD_USER_CONFIG])
+    if rc != 0 or not out.isdigit():
+        return "not set (022)"
+    # launchctl stores it as a decimal integer (077 -> 63); a leading 0 means it's octal text.
+    value = int(out, 8) if out.startswith("0") else int(out)
+    return f"{value:03o}"
+
+
+def category_umask(mode):
+    cat = "Umask"
+    if mode == "report":
+        report_row(cat, "Default permissions mask for new files", UMASK, _user_umask())
+    elif mode == "restore":
+        sh(["sudo", "/usr/libexec/PlistBuddy", "-c", "Delete :Umask", LAUNCHD_USER_CONFIG])
+        log(cat, "Default permissions mask", "Reverted to macOS default (022) - restart to apply")
+    else:
+        run(["sudo", "launchctl", "config", "user", "umask", UMASK])
+        log(cat, "Default permissions mask", f"{UMASK} (new files readable only by you) - restart to apply")
+
+
+# ---------------------------------------------------------------------------
+# Encrypted DNS via a configuration profile (opt-in)
+# ---------------------------------------------------------------------------
+
+DNS_PROFILE_ID = "com.desktopconfigs.encrypted-dns"
+DNS_PROFILE_NAME = "Encrypted DNS (Quad9)"
+DNS_PROFILE_FILE = Path.home() / "Downloads" / "Encrypted-DNS-Quad9.mobileconfig"
+DNS_SETTINGS = {
+    "DNSProtocol": "HTTPS",
+    "ServerURL": "https://dns.quad9.net/dns-query",
+    "ServerAddresses": ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
+}
+# Internal domains Quad9 can't answer - these keep using the network's own DNS server.
+# Same list as 05.Secure-Fedora.sh's --encrypted-dns / --firefox - keep them in sync.
+DNS_LOCAL_DOMAINS = ["nativehome.net"]
+DNS_ON_DEMAND_RULES = [
+    {"Action": "EvaluateConnection",
+     "ActionParameters": [{"DomainAction": "NeverConnect", "Domains": DNS_LOCAL_DOMAINS}]},
+    {"Action": "Connect"},
+]
+
+
+def _dns_profile():
+    payload_id = f"{DNS_PROFILE_ID}.dnssettings"
+    # Fixed UUIDs, so re-running produces the same profile and macOS treats it as an update.
+    return {
+        "PayloadContent": [{
+            "DNSSettings": DNS_SETTINGS,
+            "OnDemandRules": DNS_ON_DEMAND_RULES,
+            "PayloadDisplayName": DNS_PROFILE_NAME,
+            "PayloadIdentifier": payload_id,
+            "PayloadType": "com.apple.dnsSettings.managed",
+            "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_DNS, payload_id)).upper(),
+            "PayloadVersion": 1,
+        }],
+        "PayloadDescription": "Sends all DNS lookups over HTTPS to Quad9. Added by 05.Secure-Mac.py.",
+        "PayloadDisplayName": DNS_PROFILE_NAME,
+        "PayloadIdentifier": DNS_PROFILE_ID,
+        "PayloadRemovalDisallowed": False,
+        "PayloadScope": "System",
+        "PayloadType": "Configuration",
+        "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_DNS, DNS_PROFILE_ID)).upper(),
+        "PayloadVersion": 1,
+    }
+
+
+def _dns_profile_installed():
+    _, out, _ = sh(["sudo", "profiles", "list"])
+    return DNS_PROFILE_ID in out
+
+
+def category_encrypted_dns(mode):
+    cat = "EncryptedDNS"
+    installed = _dns_profile_installed()
+
+    if mode == "report":
+        report_row(cat, f"'{DNS_PROFILE_NAME}' profile installed", "yes", "yes" if installed else "no")
+    elif mode == "restore":
+        if installed:
+            run(["sudo", "profiles", "remove", "-identifier", DNS_PROFILE_ID])
+            log(cat, DNS_PROFILE_NAME, "Profile removed - DNS goes back to the network's server")
+        else:
+            log(cat, DNS_PROFILE_NAME, "Not installed - nothing to remove")
+    elif installed:
+        log(cat, DNS_PROFILE_NAME, "Already installed - to pick up changes to this script's DNS settings, "
+                                   "run --encrypted-dns --restore-defaults, then --encrypted-dns again")
+    else:
+        DNS_PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with DNS_PROFILE_FILE.open("wb") as f:
+            plistlib.dump(_dns_profile(), f)
+        run(["open", str(DNS_PROFILE_FILE)])
+        run(["open", "x-apple.systempreferences:com.apple.Profiles-Settings.extension"])
+        log(cat, DNS_PROFILE_NAME,
+            f"Profile saved to {DNS_PROFILE_FILE} and opened - finish in System Settings > General > "
+            "Device Management: double-click the profile and choose Install. Re-run with --report to confirm")
+
+
+# ---------------------------------------------------------------------------
 # Microsoft Edge (Chromium managed policy via a manually-placed plist -
 # see the --edge docstring entry for the caveat)
 # ---------------------------------------------------------------------------
@@ -948,6 +1303,8 @@ EDGE_BASELINE_POLICIES = [
     ("MetricsReportingEnabled", "bool", "false"),
     ("EnhanceSecurityMode", "int", "1"),
     ("StartupBoostEnabled", "bool", "false"),
+    # WebRTC only uses the public interface, so sites can't read local/VPN-internal IPs.
+    ("WebRtcLocalhostIpHandling", "string", "default_public_interface_only"),
 ]
 
 EDGE_STRICT_POLICIES = [
@@ -1178,6 +1535,8 @@ def build_parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--all", action="store_true", help="Run every category.")
     parser.add_argument("--firewall", action="store_true")
+    parser.add_argument("--firewall-strict", action="store_true", dest="firewall_strict",
+                         help="NOT included in --all. Stops the firewall auto-allowing signed apps.")
     parser.add_argument("--filevault", action="store_true")
     parser.add_argument("--gatekeeper", action="store_true")
     parser.add_argument("--sip", action="store_true")
@@ -1193,11 +1552,20 @@ def build_parser():
     parser.add_argument("--credential-hardening", action="store_true", dest="credential_hardening")
     parser.add_argument("--privacy", action="store_true")
     parser.add_argument("--software-update", action="store_true", dest="software_update")
+    parser.add_argument("--homebrew", action="store_true")
+    parser.add_argument("--terminal", action="store_true")
     parser.add_argument("--edge", action="store_true")
     parser.add_argument("--edge-strict", action="store_true", dest="edge_strict",
                          help="NOT included in --all - opt in explicitly. Escalates tracking "
                               "prevention to Strict, disables sign-in/sync and the password "
                               "manager, blocks cert-warning bypass, and forces HTTPS-Only mode.")
+    parser.add_argument("--bonjour", action="store_true",
+                         help="NOT included in --all. Stops this Mac advertising itself over Bonjour.")
+    parser.add_argument("--umask", action="store_true",
+                         help="NOT included in --all. New files readable only by you (umask 077).")
+    parser.add_argument("--encrypted-dns", action="store_true", dest="encrypted_dns",
+                         help="NOT included in --all. Installs a Quad9 DNS-over-HTTPS profile "
+                              "(you approve it in System Settings).")
     parser.add_argument("--separate-admin", action="store_true", dest="separate_admin",
                          help="NOT included in --all - opt in explicitly. Creates a separate admin "
                               "account and removes the current user from the admin group.")
@@ -1234,15 +1602,23 @@ def main():
         "credential_hardening": args.credential_hardening,
         "privacy": args.privacy,
         "software_update": args.software_update,
+        "homebrew": args.homebrew,
+        "terminal": args.terminal,
         "edge": args.edge,
     }
     if args.all:
         selected = {k: True for k in selected}
-    # edge_strict and separate_admin are opt-in only, not part of --all
-    edge_strict = args.edge_strict
+    # Opt-in only, not part of --all
+    opt_in = {
+        "firewall_strict": args.firewall_strict,
+        "edge_strict": args.edge_strict,
+        "bonjour": args.bonjour,
+        "umask": args.umask,
+        "encrypted_dns": args.encrypted_dns,
+    }
     separate_admin = args.separate_admin
 
-    if not any(selected.values()) and not edge_strict and not separate_admin:
+    if not any(selected.values()) and not any(opt_in.values()) and not separate_admin:
         print("No categories selected. Use --all or specific flags. Run with --help for details.")
         return
 
@@ -1251,6 +1627,8 @@ def main():
 
     if selected["firewall"]:
         category_firewall(mode)
+    if opt_in["firewall_strict"]:
+        category_firewall_strict(mode)
     if selected["filevault"]:
         category_filevault(mode)
     if selected["gatekeeper"]:
@@ -1273,10 +1651,20 @@ def main():
         category_privacy(mode)
     if selected["software_update"]:
         category_software_update(mode)
+    if selected["homebrew"]:
+        category_homebrew(mode)
+    if selected["terminal"]:
+        category_terminal(mode)
     if selected["edge"]:
         category_edge(mode)
-    if edge_strict:
+    if opt_in["edge_strict"]:
         category_edge_strict(mode)
+    if opt_in["bonjour"]:
+        category_bonjour(mode)
+    if opt_in["umask"]:
+        category_umask(mode)
+    if opt_in["encrypted_dns"]:
+        category_encrypted_dns(mode)
     # Last on purpose: once the current user is demoted, sudo stops working for it.
     if separate_admin:
         category_separate_admin(mode, args.new_admin, args.demote_user)

@@ -119,9 +119,9 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 | `--audit` | Installs and enables `auditd`, with rules watching account files, sudo configuration, logins and privileged commands. |
 | `--credential-hardening` | Passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. |
 | `--attack-surface-extras` | Kernel and network hardening settings, core dumps off, rare filesystems blocked, Ctrl+Alt+Del reboot disabled. |
-| `--privacy` | Turns off automatic crash reporting, network connectivity checks and recent-files tracking. |
+| `--privacy` | Turns off automatic crash reporting, network connectivity checks, recent-files tracking and dnf's weekly anonymous "count me" ping (Fedora 41+). |
 | `--auto-update` | Installs security updates automatically every day (never reboots by itself). |
-| `--firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, DNS-over-HTTPS on. DNS-over-HTTPS can break internal/home lab host names. |
+| `--firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, local IP address hidden from WebRTC, DNS-over-HTTPS on (except `nativehome.net`, so home lab names keep working). |
 | `--sysmon` | Installs Microsoft's Sysmon for Linux with a standard baseline configuration (downloads from Microsoft/GitHub). |
 | `--dnf-update` / `--flatpak-update` | Installs pending updates. `--report` shows how many are pending. |
 
@@ -129,6 +129,7 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 
 | Category | What it does |
 |---|---|
+| `--encrypted-dns` | Sends all DNS lookups encrypted (DNS-over-TLS) to Quad9. Your network's own domain, e.g. `nativehome.net`, still uses its DNS server. **Reconnect to the network (or restart) to apply fully.** |
 | `--privacy-strict` | Turns off location services and blocks the webcam — **breaks Zoom, Teams and other video apps** until restored. |
 | `--firefox-strict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**. |
 | `--separate-admin` | Creates a separate admin account and removes admin rights from your everyday account. See below. |

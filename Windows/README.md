@@ -116,8 +116,8 @@ Applies reversible security settings in independent categories. Run it from an A
 | `-Audit` | Logs successful and failed sign-ins, account changes and use of special privileges. |
 | `-CredentialHardening` | Passwords must be 14+ characters and meet complexity rules (3 of 4 character types); 15-minute lockout after 10 wrong attempts; Guest account off; older, weaker sign-in protocols (LM/NTLMv1) refused; anonymous account listing blocked; `.vbs`/`.js` scripts blocked. |
 | `-AttackSurfaceExtras` | Blocks connections to known-malicious sites (Defender Network Protection), removes PowerShell 2.0, turns on PowerShell logging, turns off mDNS and Remote Assistance. |
-| `-Privacy` | Diagnostic data reduced to the minimum, ads and suggestions off, activity history, Recall, web search in Start, Cortana and Copilot off, recent-documents history off. |
-| `-Edge` | Microsoft Edge security/privacy policies (SmartScreen, tracking prevention, third-party cookies blocked, telemetry off, etc.). |
+| `-Privacy` | Diagnostic data reduced to the minimum, ads and suggestions off, activity history, Recall, web search in Start, Cortana and Copilot off, recent-documents history off. Also turns off telemetry from PowerShell 7, the .NET CLI and winget. |
+| `-Edge` | Microsoft Edge security/privacy policies (SmartScreen, tracking prevention, third-party cookies blocked, telemetry off, local IP address hidden from WebRTC, etc.). |
 | `-Sysmon` | Installs Microsoft Sysmon with the widely used SwiftOnSecurity configuration (downloads from Microsoft/GitHub). |
 | `-WindowsUpdate` / `-StoreApps` / `-WingetUpdate` | Installs pending updates (what `04.Update-Windows.ps1` runs). |
 

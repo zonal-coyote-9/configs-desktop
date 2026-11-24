@@ -123,19 +123,25 @@ Applies reversible security settings in independent categories. Each category ha
 | `--sip` | Reports whether System Integrity Protection is on. It can only be changed from Recovery Mode, so this never changes it. |
 | `--ssh` | Turns Remote Login (SSH) off. With `--keep-ssh`, keeps it on but hardened: no root login, key-only sign-in if you have keys set up (add `--keep-password-auth` to keep passwords). |
 | `--sharing` | Turns off File Sharing, Screen Sharing and Remote Apple Events. |
-| `--sudo` | Per-terminal sudo sessions, and every sudo command logged to `/var/log/sudo.log`. |
+| `--sudo` | Per-terminal sudo sessions, commands run with sudo no longer read your own config files (`HOME` isn't passed through), and every sudo command logged to `/var/log/sudo.log`. |
 | `--lockscreen` | Password required immediately after sleep or screen saver, 10-minute idle lock, automatic login off. |
 | `--audit` | Checks the built-in audit system is running (report only; doesn't edit its settings). |
 | `--credential-hardening` | Guest account off; passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. Existing passwords keep working until next changed. |
 | `--privacy` | Stops sharing Mac Analytics with Apple and app developers, silences the crash dialog, turns off personalized ads. |
 | `--software-update` | Turns on automatic checking, downloading and installing of updates (doesn't install anything now — use `04.Update-Mac.py`). |
-| `--edge` | Microsoft Edge security/privacy policies (skipped if Edge isn't installed). Fully quit and reopen Edge, then check `edge://policy`. |
+| `--homebrew` | Turns Homebrew analytics off and refuses downloads that redirect from HTTPS to HTTP, for every account (via `/etc/homebrew/brew.env`). Skipped if Homebrew isn't installed. |
+| `--terminal` | Turns on Secure Keyboard Entry in Terminal, so other apps can't read what you type there. Quit and reopen Terminal to apply. |
+| `--edge` | Microsoft Edge security/privacy policies, including hiding your local IP address from WebRTC (skipped if Edge isn't installed). Fully quit and reopen Edge, then check `edge://policy`. |
 
 **Opt-in categories** — not included in `--all`; you must name them:
 
 | Category | What it does |
 |---|---|
+| `--firewall-strict` | The firewall stops automatically allowing signed apps, so macOS asks before any app accepts incoming connections. AirDrop keeps working. Needs `--firewall` on. |
 | `--edge-strict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). |
+| `--bonjour` | Stops this Mac advertising itself on the local network. **Other devices can no longer find it as an AirPlay receiver or see printers/folders it shares.** Restart to apply. |
+| `--umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including a `--separate-admin` account, can't read files you create.** Restart to apply. |
+| `--encrypted-dns` | Saves and opens a profile that sends DNS lookups encrypted to Quad9 (`nativehome.net` names still use your network's own DNS server). **You finish the install yourself** in System Settings > General > Device Management (macOS doesn't let scripts install profiles). |
 | `--separate-admin` | Creates a separate admin account and removes admin rights from your everyday account. See below. |
 
 ### `--separate-admin`
@@ -153,7 +159,7 @@ Moves you to a standard (non-admin) everyday account, with a separate account fo
 
 Afterwards, `sudo` no longer works from your account; macOS asks for the admin account's name and password instead. Options: `--new-admin NAME` (otherwise you're asked), `--demote-user NAME` (default: you). To undo, log in as the admin account and run `./05.Secure-Mac.py --separate-admin --demote-user YOURNAME --restore-defaults`. The admin account is never deleted automatically.
 
-> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS behind System Integrity Protection, so they can't be safely scripted.
+> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS itself behind System Integrity Protection, so they can't be safely scripted. (`--bonjour` only stops this Mac advertising itself, which is an ordinary setting.)
 
 ---
 

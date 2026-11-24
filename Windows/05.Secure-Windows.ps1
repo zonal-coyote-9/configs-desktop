@@ -127,7 +127,10 @@
     turned off, Windows Recall snapshot saving blocked, Start menu web search and
     Cortana disabled, inking/typing personalization disabled, Windows Copilot turned
     off, and recently-opened-documents history turned off (same as the Fedora
-    script's recent-files setting).
+    script's recent-files setting). Also turns off telemetry from developer tools -
+    PowerShell 7 and the .NET CLI (machine-wide environment variables) and winget
+    (your winget settings.json; skipped with a message if that file has comments,
+    so they aren't lost) - the counterpart to the Mac script's Homebrew analytics.
     Restore: all of the above policy overrides removed, so Windows' own defaults
     (typically more permissive) apply again.
 
@@ -146,7 +149,8 @@
     network prediction/prefetch off, alternate error pages off, shopping assistant off,
     personalization reporting off, feedback prompts off, Do Not Track header sent,
     metrics/diagnostic reporting off, Enhance Security Mode set to Balanced, and startup
-    boost (background prelaunch) off. None of these should meaningfully change your
+    boost (background prelaunch) off, and WebRTC limited to the public interface (sites
+    can't see your local or VPN-internal IP address). None of these should meaningfully change your
     day-to-day browsing.
     Restore: all of the above policies removed (unconfigured), Edge's own defaults apply.
 
@@ -1045,6 +1049,26 @@ if ($Privacy) {
     $copilotKey   = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot"
     $explorerPolKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"
 
+    # Developer-tool telemetry (the Mac script's Homebrew analytics counterpart).
+    $toolTelemetryVars = @("POWERSHELL_TELEMETRY_OPTOUT", "DOTNET_CLI_TELEMETRY_OPTOUT")
+    # Per-user file: run elevated from your own account so this is your winget's settings.
+    $wingetSettings = Join-Path $env:LOCALAPPDATA "Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json"
+
+    # Returns the parsed settings as a hashtable-like object, $null if the file is missing,
+    # or "skip" if it has comments or can't be parsed (rewriting it would lose the comments).
+    function Read-WingetSettings {
+        if (-not (Test-Path $wingetSettings)) { return $null }
+        $raw = Get-Content -Path $wingetSettings -Raw
+        if ($raw -match '(^|\s)//|/\*') { return "skip" }
+        try { return ($raw | ConvertFrom-Json) } catch { return "skip" }
+    }
+
+    function Write-WingetSettings($settings) {
+        New-Item -ItemType Directory -Path (Split-Path $wingetSettings) -Force | Out-Null
+        # No byte-order mark (Windows PowerShell's UTF8 encoding adds one).
+        [IO.File]::WriteAllText($wingetSettings, ($settings | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
+    }
+
     if ($mode -eq "Report") {
         $telemetry = (Get-ItemProperty -Path $telemetryKey -Name AllowTelemetry -ErrorAction SilentlyContinue).AllowTelemetry
         Add-ReportRow "Privacy" "Diagnostic data level (1 = Required/Basic)" "1" $(if ($null -eq $telemetry) {"Not configured (default 3/Full)"} else {$telemetry})
@@ -1088,6 +1112,18 @@ if ($Privacy) {
 
         $recentDocs = (Get-ItemProperty -Path $explorerPolKey -Name NoRecentDocsHistory -ErrorAction SilentlyContinue).NoRecentDocsHistory
         Add-ReportRow "Privacy" "Recent documents history disabled" "1" $(if ($null -eq $recentDocs) {"Not configured (default 0/enabled)"} else {$recentDocs})
+
+        foreach ($var in $toolTelemetryVars) {
+            $val = [Environment]::GetEnvironmentVariable($var, "Machine")
+            Add-ReportRow "Privacy" "$var (machine environment)" "1" $(if ($null -eq $val) {"Not set (telemetry on)"} else {$val})
+        }
+
+        $winget = Read-WingetSettings
+        $wingetFound = if ($null -eq $winget) { "Not set (no settings.json - telemetry on)" }
+                       elseif ($winget -eq "skip") { "Unknown (settings.json has comments - check by hand)" }
+                       elseif ($winget.telemetry -and $winget.telemetry.disable -eq $true) { "True" }
+                       else { "Not set (telemetry on)" }
+        Add-ReportRow "Privacy" "winget telemetry disabled" "True" $wingetFound
     }
     elseif ($mode -eq "RestoreDefaults") {
         if (Test-Path $telemetryKey) { Remove-ItemProperty -Path $telemetryKey -Name AllowTelemetry -ErrorAction SilentlyContinue }
@@ -1115,6 +1151,22 @@ if ($Privacy) {
         if (Test-Path $explorerPolKey) { Remove-ItemProperty -Path $explorerPolKey -Name NoRecentDocsHistory -ErrorAction SilentlyContinue }
 
         Log "Privacy" "Telemetry/ads/Recall/search/Cortana/inking/Copilot/recent-docs policies" "Removed (unconfigured, Windows default applies)"
+
+        foreach ($var in $toolTelemetryVars) { [Environment]::SetEnvironmentVariable($var, $null, "Machine") }
+        Log "Privacy" "PowerShell 7 / .NET CLI telemetry opt-outs" "Removed (tools' default: telemetry on)"
+
+        $winget = Read-WingetSettings
+        if ($winget -eq "skip") {
+            Log "Privacy" "winget telemetry" "Skipped - settings.json has comments; remove `"telemetry`": { `"disable`": true } by hand (winget settings)"
+        }
+        elseif ($null -ne $winget -and $winget.PSObject.Properties.Name -contains "telemetry") {
+            $winget.PSObject.Properties.Remove("telemetry")
+            Write-WingetSettings $winget
+            Log "Privacy" "winget telemetry setting" "Removed (winget default: telemetry on)"
+        }
+        else {
+            Log "Privacy" "winget telemetry setting" "Not set - nothing to revert"
+        }
     }
     else {
         if (-not (Test-Path $telemetryKey)) { New-Item -Path $telemetryKey -Force | Out-Null }
@@ -1158,6 +1210,20 @@ if ($Privacy) {
         if (-not (Test-Path $explorerPolKey)) { New-Item -Path $explorerPolKey -Force | Out-Null }
         Set-ItemProperty -Path $explorerPolKey -Name NoRecentDocsHistory -Value 1 -Type DWord
         Log "Privacy" "Recent documents history" "Disabled"
+
+        foreach ($var in $toolTelemetryVars) { [Environment]::SetEnvironmentVariable($var, "1", "Machine") }
+        Log "Privacy" "PowerShell 7 / .NET CLI telemetry" "Opted out (applies to newly opened terminals)"
+
+        $winget = Read-WingetSettings
+        if ($winget -eq "skip") {
+            Log "Privacy" "winget telemetry" "Skipped - settings.json has comments; add `"telemetry`": { `"disable`": true } by hand (winget settings)"
+        }
+        else {
+            if ($null -eq $winget) { $winget = [pscustomobject]@{ '$schema' = "https://aka.ms/winget-settings.schema.json" } }
+            $winget | Add-Member -NotePropertyName telemetry -NotePropertyValue ([pscustomobject]@{ disable = $true }) -Force
+            Write-WingetSettings $winget
+            Log "Privacy" "winget telemetry" "Disabled (in $wingetSettings)"
+        }
     }
 }
 #endregion
@@ -1232,6 +1298,7 @@ if ($Edge) {
         @{ Name = "MetricsReportingEnabled";               Label = "Diagnostic/usage metrics reporting";           Harden = 0; DefaultText = "Not configured (default enabled)" }
         @{ Name = "EnhanceSecurityMode";                   Label = "Enhance security on the web (1=Balanced, 2=Strict)"; Harden = 1; DefaultText = "Not configured (default 0/off)" }
         @{ Name = "StartupBoostEnabled";                   Label = "Startup boost (background prelaunch process)"; Harden = 0; DefaultText = "Not configured (default enabled)" }
+        @{ Name = "WebRtcLocalhostIpHandling";             Label = "WebRTC IP exposure (public interface only)";    Harden = "default_public_interface_only"; Type = "String"; DefaultText = "Not configured (default: all interfaces)" }
     )
 
     if ($mode -eq "Report") {
@@ -1248,7 +1315,10 @@ if ($Edge) {
     }
     else {
         if (-not (Test-Path $edgeKey)) { New-Item -Path $edgeKey -Force | Out-Null }
-        foreach ($s in $edgeSettings) { Set-ItemProperty -Path $edgeKey -Name $s.Name -Value $s.Harden -Type DWord }
+        foreach ($s in $edgeSettings) {
+            $type = if ($s.Type) { $s.Type } else { "DWord" }
+            Set-ItemProperty -Path $edgeKey -Name $s.Name -Value $s.Harden -Type $type
+        }
         Log "Edge" "$($edgeSettings.Count) browser privacy/security policies" "Applied (SmartScreen, tracking prevention, cookie blocking, telemetry off, etc.)"
     }
 }

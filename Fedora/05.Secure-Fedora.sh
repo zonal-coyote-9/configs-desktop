@@ -72,6 +72,21 @@
 #       Restore: re-enables Avahi (Fedora Workstation's stock state) and
 #       removes the systemd-resolved overrides.
 #
+#   --encrypted-dns
+#       NOT included in --all - opt in explicitly. Harden: systemd-resolved
+#       sends DNS lookups to Quad9 (a non-profit resolver that also blocks
+#       known malware domains) encrypted with DNS-over-TLS, instead of in
+#       plain text to the network's DNS server - the same resolver as the
+#       Mac script's --encrypted-dns. Domains your network advertises as its
+#       own (its DHCP search domain, e.g. nativehome.net at home) still go
+#       to the network's DNS server, unencrypted, so internal names keep
+#       working. If they stop resolving, the network isn't advertising the
+#       domain: add it with
+#       'nmcli connection modify <name> ipv4.dns-search nativehome.net'.
+#       Takes full effect once you reconnect to the network (or restart).
+#       Restore: both drop-ins removed - DNS goes back to the network's
+#       server, unencrypted (Fedora's default).
+#
 #   --sudo
 #       Harden: sudo always re-prompts for a password (timestamp_timeout=0),
 #       sessions run through a pty, and sudo actions are logged - the
@@ -129,10 +144,13 @@
 #   --privacy
 #       Harden: ABRT automatic problem reporting turned off, NetworkManager
 #       connectivity-checking turned off, GNOME "recent files" tracking
-#       turned off - the closest Linux analogues to Windows' diagnostic
-#       telemetry / activity history settings (Fedora has no advertising ID
-#       or Copilot-style features to turn off in the first place).
-#       Restore: all three reverted to Fedora Workstation's stock (more
+#       turned off, and dnf's weekly anonymous "count me" ping to Fedora's
+#       servers turned off (dnf5 only - Fedora 41 and later) - the closest
+#       Linux analogues to Windows' diagnostic telemetry / activity history
+#       settings and the Mac script's Homebrew analytics (Fedora has no
+#       advertising ID or Copilot-style features to turn off in the first
+#       place).
+#       Restore: all four reverted to Fedora Workstation's stock (more
 #       permissive) defaults.
 #
 #   --privacy-strict
@@ -150,10 +168,13 @@
 #   --firefox
 #       Harden: applies a set of Firefox enterprise policies via
 #       policies.json - telemetry/studies/Pocket off, third-party cookies
-#       blocked, network prediction off, DNS-over-HTTPS on. The
-#       DNS-over-HTTPS change routes DNS through Cloudflare/Mozilla's
-#       resolver and can interfere with split-horizon/internal DNS names on
-#       a homelab - review before enabling if that applies to you.
+#       blocked, network prediction off, WebRTC limited to the default
+#       interface (sites can't see your local or VPN-internal IP address -
+#       same as the Mac/Windows Edge policy), DNS-over-HTTPS on. The
+#       DNS-over-HTTPS change routes Firefox's DNS through Cloudflare/
+#       Mozilla's resolver, except for the internal domains in
+#       $dns_local_domains (nativehome.net), which keep using the system
+#       resolver so homelab names still work.
 #       Restore: the added policy keys are removed from policies.json,
 #       Firefox's own defaults apply again.
 #
@@ -229,8 +250,8 @@
 #       restore, add back to) wheel. Default: the user who ran sudo.
 #
 #   --all
-#       Runs every category above EXCEPT --privacy-strict, --firefox-strict
-#       and --separate-admin, which are opt-in only.
+#       Runs every category above EXCEPT --encrypted-dns, --privacy-strict,
+#       --firefox-strict and --separate-admin, which are opt-in only.
 #
 #   --restore-defaults
 #       Reverts the selected categories to Fedora out-of-box defaults
@@ -264,6 +285,7 @@ SSH=0
 KEEP_SSH=0
 KEEP_PASSWORD_AUTH=0
 NETWORK_DISCOVERY=0
+ENCRYPTED_DNS=0
 SUDO_HARDENING=0
 SERVICES=0
 LOCKSCREEN=0
@@ -304,6 +326,7 @@ while [[ $# -gt 0 ]]; do
         --keep-ssh) KEEP_SSH=1 ;;
         --keep-password-auth) KEEP_PASSWORD_AUTH=1 ;;
         --network-discovery) NETWORK_DISCOVERY=1 ;;
+        --encrypted-dns) ENCRYPTED_DNS=1 ;;
         --sudo) SUDO_HARDENING=1 ;;
         --services) SERVICES=1 ;;
         --lockscreen) LOCKSCREEN=1 ;;
@@ -350,10 +373,14 @@ if [[ $ALL -eq 1 ]]; then
     SUDO_HARDENING=1; SERVICES=1; LOCKSCREEN=1; AUDIT=1
     CREDENTIAL_HARDENING=1; ATTACK_SURFACE_EXTRAS=1; PRIVACY=1
     AUTO_UPDATE=1; FIREFOX=1; SYSMON=1; DNF_UPDATE=1; FLATPAK_UPDATE=1
-    # PRIVACY_STRICT, FIREFOX_STRICT and SEPARATE_ADMIN are opt-in only, not set by --all.
+    # ENCRYPTED_DNS, PRIVACY_STRICT, FIREFOX_STRICT and SEPARATE_ADMIN are opt-in only, not set by --all.
 fi
 
-if [[ $((FIREWALL + SELINUX + LUKS + SSH + NETWORK_DISCOVERY + SUDO_HARDENING + \
+# Internal domains public resolvers can't answer - Firefox's DNS-over-HTTPS skips them.
+# Same list as 05.Secure-Mac.py's DNS_LOCAL_DOMAINS - keep them in sync.
+dns_local_domains=("nativehome.net")
+
+if [[ $((FIREWALL + SELINUX + LUKS + SSH + NETWORK_DISCOVERY + ENCRYPTED_DNS + SUDO_HARDENING + \
         SERVICES + LOCKSCREEN + AUDIT + CREDENTIAL_HARDENING + ATTACK_SURFACE_EXTRAS + \
         PRIVACY + PRIVACY_STRICT + AUTO_UPDATE + FIREFOX + FIREFOX_STRICT + SYSMON + DNF_UPDATE + \
         FLATPAK_UPDATE + SEPARATE_ADMIN)) -eq 0 ]]; then
@@ -588,6 +615,47 @@ if [[ $NETWORK_DISCOVERY -eq 1 ]]; then
         printf '[Resolve]\nLLMNR=no\nMulticastDNS=no\n' > "$resolved_dropin"
         systemctl restart systemd-resolved >/dev/null 2>&1
         log "Network" "systemd-resolved LLMNR + MulticastDNS disabled" "Done"
+    fi
+fi
+#endregion
+
+#region Encrypted DNS (systemd-resolved DNS-over-TLS to Quad9; opt-in only)
+if [[ $ENCRYPTED_DNS -eq 1 ]]; then
+    dot_resolved_dropin="/etc/systemd/resolved.conf.d/90-encrypted-dns.conf"
+    # Stops the global DNSOverTLS=yes applying to the network's own DNS servers too - they
+    # rarely support it, and they're what answers internal names (nativehome.net).
+    dot_nm_dropin="/etc/NetworkManager/conf.d/90-encrypted-dns.conf"
+
+    if [[ "$MODE" == "report" ]]; then
+        dot=$(grep -oP '^\s*DNSOverTLS=\K\S+' "$dot_resolved_dropin" 2>/dev/null || echo "not set (no)")
+        report_row "EncryptedDNS" "systemd-resolved DNSOverTLS" "yes" "$dot"
+        dot_domains=$(grep -oP '^\s*Domains=\K\S+' "$dot_resolved_dropin" 2>/dev/null || echo "not set")
+        report_row "EncryptedDNS" "Quad9 used for all domains (Domains=~.)" "~." "$dot_domains"
+        nm_dot=$(grep -oP '^\s*connection\.dns-over-tls=\K\S+' "$dot_nm_dropin" 2>/dev/null || echo "not set")
+        report_row "EncryptedDNS" "Network's own DNS servers left unencrypted (NetworkManager)" "0" "$nm_dot"
+    elif [[ "$MODE" == "restore" ]]; then
+        rm -f "$dot_resolved_dropin" "$dot_nm_dropin"
+        systemctl reload NetworkManager >/dev/null 2>&1
+        systemctl restart systemd-resolved >/dev/null 2>&1
+        log "EncryptedDNS" "Quad9 DNS-over-TLS" "Removed - DNS goes back to the network's server (Fedora default); reconnect to apply fully"
+    else
+        mkdir -p "$(dirname "$dot_resolved_dropin")" "$(dirname "$dot_nm_dropin")"
+        cat > "$dot_resolved_dropin" <<'EOF'
+# Managed by 05.Secure-Fedora.sh --encrypted-dns - do not edit by hand
+[Resolve]
+DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
+DNSOverTLS=yes
+# Prefer the servers above for every domain the network doesn't claim as its own.
+Domains=~.
+EOF
+        cat > "$dot_nm_dropin" <<'EOF'
+# Managed by 05.Secure-Fedora.sh --encrypted-dns - do not edit by hand
+[connection]
+connection.dns-over-tls=0
+EOF
+        systemctl reload NetworkManager >/dev/null 2>&1
+        systemctl restart systemd-resolved >/dev/null 2>&1
+        log "EncryptedDNS" "DNS sent to Quad9 over TLS; the network's own domains (e.g. ${dns_local_domains[*]}) still use its DNS server" "Done - reconnect to the network (or restart) to apply fully; check with 'resolvectl status'"
     fi
 fi
 #endregion
@@ -863,8 +931,17 @@ if [[ $PRIVACY -eq 1 ]]; then
     dconf_dir="/etc/dconf/db/local.d"
     dconf_file="$dconf_dir/01-privacy"
     profile_file="/etc/dconf/profile/user"
+    # dnf5 (Fedora 41+) reads per-repo overrides from here; [*] matches every repo, and
+    # survives fedora-repos package updates, unlike editing /etc/yum.repos.d directly.
+    countme_override="/etc/dnf/repos.override.d/90-hardening.repo"
 
     if [[ "$MODE" == "report" ]]; then
+        if command -v dnf5 >/dev/null 2>&1; then
+            countme=$(grep -oP '^\s*countme=\K\S+' "$countme_override" 2>/dev/null || echo "not set (1 in Fedora repos)")
+            report_row "Privacy" "dnf 'count me' ping" "0" "$countme"
+        else
+            report_row "Privacy" "dnf 'count me' ping" "0" "N/A - needs dnf5 (Fedora 41+)"
+        fi
         abrt_state=$(systemctl is-enabled abrtd 2>/dev/null || echo "not-installed")
         report_row "Privacy" "ABRT automatic reporting disabled" "disabled/not-installed" "$abrt_state"
         nm_conn=$(grep -A3 '\[connectivity\]' "$nm_dropin" 2>/dev/null | grep -oP 'enabled=\K\w+' || echo "not set (enabled by default)")
@@ -877,7 +954,8 @@ if [[ $PRIVACY -eq 1 ]]; then
         systemctl reload NetworkManager >/dev/null 2>&1
         rm -f "$dconf_file"
         dconf update
-        log "Privacy" "ABRT re-enabled, connectivity checking + recent-files overrides removed" "Reverted to Fedora Workstation defaults"
+        rm -f "$countme_override"
+        log "Privacy" "ABRT re-enabled, connectivity checking + recent-files + dnf count-me overrides removed" "Reverted to Fedora Workstation defaults"
     else
         systemctl disable --now abrtd abrt-ccpp >/dev/null 2>&1
         log "Privacy" "ABRT automatic problem reporting" "Disabled"
@@ -901,6 +979,14 @@ EOF
         fi
         dconf update
         log "Privacy" "Recent-files tracking" "Disabled"
+
+        if command -v dnf5 >/dev/null 2>&1; then
+            mkdir -p "$(dirname "$countme_override")"
+            printf '# Managed by 05.Secure-Fedora.sh --privacy - do not edit by hand\n[*]\ncountme=0\n' > "$countme_override"
+            log "Privacy" "dnf 'count me' ping" "Disabled for all repos"
+        else
+            log "Privacy" "dnf 'count me' ping" "Skipped - needs dnf5 (Fedora 41+); on older releases set countme=0 in each /etc/yum.repos.d file"
+        fi
     fi
 fi
 #endregion
@@ -1033,11 +1119,64 @@ except (FileNotFoundError, json.JSONDecodeError):
 data.setdefault("policies", {})
 with open(newfile) as f:
     new_policies = json.load(f)
-data["policies"].update(new_policies)
+for key, value in new_policies.items():
+    # Preferences holds one entry per pref - merge so other prefs already set are kept.
+    existing = data["policies"].get(key)
+    if key == "Preferences" and isinstance(existing, dict) and isinstance(value, dict):
+        existing.update(value)
+    else:
+        data["policies"][key] = value
 with open(target, "w") as f:
     json.dump(data, f, indent=2)
 PYEOF
         done < <(firefox_policy_paths)
+    }
+
+    ff_remove_pref() {
+        # $1 = pref name under the "Preferences" policy (contains dots, so not ff_remove_keys)
+        local pref="$1" target
+        while IFS= read -r target; do
+            [[ -f "$target" ]] || continue
+            python3 - "$target" "$pref" <<'PYEOF'
+import json, sys
+target, pref = sys.argv[1], sys.argv[2]
+try:
+    with open(target) as f:
+        data = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    sys.exit(0)
+prefs = data.get("policies", {}).get("Preferences")
+if isinstance(prefs, dict):
+    prefs.pop(pref, None)
+    if not prefs:
+        data["policies"].pop("Preferences")
+with open(target, "w") as f:
+    json.dump(data, f, indent=2)
+PYEOF
+        done < <(firefox_policy_paths)
+    }
+
+    ff_get_pref() {
+        # $1 = pref name under the "Preferences" policy; prints its Value or "not set"
+        local pref="$1" target val
+        while IFS= read -r target; do
+            [[ -f "$target" ]] || continue
+            val=$(python3 - "$target" "$pref" <<'PYEOF'
+import json, sys
+target, pref = sys.argv[1], sys.argv[2]
+try:
+    with open(target) as f:
+        data = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    sys.exit(0)
+entry = data.get("policies", {}).get("Preferences", {}).get(pref)
+if isinstance(entry, dict) and "Value" in entry:
+    print(entry["Value"])
+PYEOF
+)
+            if [[ -n "$val" ]]; then echo "$val"; return; fi
+        done < <(firefox_policy_paths)
+        echo "not set"
     }
 
     ff_remove_keys() {
@@ -1092,6 +1231,11 @@ fi
 
 if [[ $FIREFOX -eq 1 ]]; then
     ff_base_json="/tmp/secure-fedora-ff-base.$$.json"
+    # Only the default route's address is offered to WebRTC peers, so sites can't read
+    # local/VPN-internal IPs - the Firefox counterpart to Edge's WebRtcLocalhostIpHandling.
+    ff_webrtc_pref="media.peerconnection.ice.default_address_only"
+    ff_excluded_domains_json=$(printf '"%s",' "${dns_local_domains[@]}")
+    ff_excluded_domains_json="[${ff_excluded_domains_json%,}]"
 
     if [[ "$MODE" == "report" ]]; then
         report_row "Firefox" "DisableTelemetry" "True" "$(ff_get_value DisableTelemetry)"
@@ -1100,24 +1244,32 @@ if [[ $FIREFOX -eq 1 ]]; then
         report_row "Firefox" "Cookies.AcceptThirdParty" "never" "$(ff_get_value Cookies.AcceptThirdParty)"
         report_row "Firefox" "NetworkPrediction" "False" "$(ff_get_value NetworkPrediction)"
         report_row "Firefox" "DNSOverHTTPS.Enabled" "True" "$(ff_get_value DNSOverHTTPS.Enabled)"
+        report_row "Firefox" "DNSOverHTTPS.ExcludedDomains" "$ff_excluded_domains_json" "$(ff_get_value DNSOverHTTPS.ExcludedDomains | tr -d ' ')"
+        report_row "Firefox" "WebRTC default address only" "True" "$(ff_get_pref "$ff_webrtc_pref")"
     elif [[ "$MODE" == "restore" ]]; then
         ff_remove_keys "DisableTelemetry,DisableFirefoxStudies,DisablePocket,Cookies,NetworkPrediction,DNSOverHTTPS,UserMessaging"
+        ff_remove_pref "$ff_webrtc_pref"
         log "Firefox" "Base policy keys removed" "Reverted - Firefox's own defaults apply again"
     else
-        cat > "$ff_base_json" <<'EOF'
+        cat > "$ff_base_json" <<EOF
 {
   "DisableTelemetry": true,
   "DisableFirefoxStudies": true,
   "DisablePocket": true,
   "Cookies": { "AcceptThirdParty": "never" },
   "NetworkPrediction": false,
-  "DNSOverHTTPS": { "Enabled": true, "ProviderURL": "https://mozilla.cloudflare-dns.com/dns-query" },
-  "UserMessaging": { "WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false }
+  "DNSOverHTTPS": {
+    "Enabled": true,
+    "ProviderURL": "https://mozilla.cloudflare-dns.com/dns-query",
+    "ExcludedDomains": $ff_excluded_domains_json
+  },
+  "UserMessaging": { "WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false },
+  "Preferences": { "$ff_webrtc_pref": { "Value": true, "Status": "locked" } }
 }
 EOF
         ff_merge_policies "$ff_base_json"
         rm -f "$ff_base_json"
-        log "Firefox" "Telemetry/studies/Pocket off, third-party cookies blocked, prediction off, DoH on" "Applied - NOTE: DNS-over-HTTPS routes DNS through Cloudflare/Mozilla and can break split-horizon/internal DNS names on a homelab; review before keeping this on"
+        log "Firefox" "Telemetry/studies/Pocket off, third-party cookies blocked, prediction off, WebRTC local IPs hidden, DoH on" "Applied - DNS-over-HTTPS goes through Cloudflare/Mozilla except ${dns_local_domains[*]}, which keeps using the system resolver"
     fi
 fi
 #endregion
