@@ -8,6 +8,7 @@ Scripts for setting up, configuring, updating and hardening a Mac. They're numbe
 | 2 | [02.Configure-Mac.py](02.Configure-Mac.py) | Once, after setup |
 | 4 | [04.Update-Mac.py](04.Update-Mac.py) | Any time, for recurring updates |
 | 5 | [05.Secure-Mac.py](05.Secure-Mac.py) | Any time after setup (optional) |
+| 6 | [06.Separate-Admin-Mac.py](06.Separate-Admin-Mac.py) | Once, last (optional) |
 | – | [MacSystemInfo.py](MacSystemInfo.py) | Any time, to see hardware/software details |
 
 ## Requirements
@@ -140,16 +141,20 @@ Applies reversible security settings in independent categories. Each category ha
 | `--firewall-strict` | The firewall stops automatically allowing signed apps, so macOS asks before any app accepts incoming connections. AirDrop keeps working. Needs `--firewall` on. |
 | `--edge-strict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). |
 | `--bonjour` | Stops this Mac advertising itself on the local network. **Other devices can no longer find it as an AirPlay receiver or see printers/folders it shares.** Restart to apply. |
-| `--umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including a `--separate-admin` account, can't read files you create.** Restart to apply. |
+| `--umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including an admin account from `06.Separate-Admin-Mac.py`, can't read files you create.** Restart to apply. |
 | `--encrypted-dns` | Saves and opens a profile that sends DNS lookups encrypted to Quad9 (`nativehome.net` names still use your network's own DNS server). **You finish the install yourself** in System Settings > General > Device Management (macOS doesn't let scripts install profiles). |
-| `--separate-admin` | Creates a separate admin account and removes admin rights from your everyday account. See below. |
 
-### `--separate-admin`
+> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS itself behind System Integrity Protection, so they can't be safely scripted. (`--bonjour` only stops this Mac advertising itself, which is an ordinary setting.)
 
-Moves you to a standard (non-admin) everyday account, with a separate account for admin tasks:
+---
+
+## 06.Separate-Admin-Mac.py — separate admin account (optional)
+
+Moves your everyday account to a standard (non-admin) account, with a separate account for admin tasks. Run it **last**, after the other scripts, from your everyday account:
 
 ```bash
-./05.Secure-Mac.py --separate-admin --new-admin localadmin
+./06.Separate-Admin-Mac.py --report                    # see where you stand - changes nothing
+./06.Separate-Admin-Mac.py --new-admin localadmin      # create localadmin, then demote you
 ```
 
 1. Shows the plan and asks you to type `YES`.
@@ -157,9 +162,21 @@ Moves you to a standard (non-admin) everyday account, with a separate account fo
 3. You type the new account's password again to prove it works.
 4. Only then removes your account from the admin group. Any failed check stops before this point, leaving your account unchanged.
 
-Afterwards, `sudo` no longer works from your account; macOS asks for the admin account's name and password instead. Options: `--new-admin NAME` (otherwise you're asked), `--demote-user NAME` (default: you). To undo, log in as the admin account and run `./05.Secure-Mac.py --separate-admin --demote-user YOURNAME --restore-defaults`. The admin account is never deleted automatically.
+| Option | What it does |
+|---|---|
+| `--run` | Does the steps above, asking for the admin account's name. Not needed when `--new-admin` is given. |
+| `--new-admin NAME` | Short name of the admin account to create or reuse. |
+| `--demote-user NAME` | The account to demote. Default: you. |
+| `--report` | Shows whether you're an admin and whether a separate admin account exists. Doesn't need admin rights, so it works after you're demoted. |
+| `--restore-defaults` | Makes `--demote-user` an admin again. Run it from the admin account (`su localadmin` in Terminal): `./06.Separate-Admin-Mac.py --restore-defaults --demote-user YOURNAME`. |
 
-> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS itself behind System Integrity Protection, so they can't be safely scripted. (`--bonjour` only stops this Mac advertising itself, which is an ordinary setting.)
+The admin account is never deleted automatically — remove it in System Settings › Users & Groups if you no longer need it.
+
+**Afterwards:**
+- macOS asks for the admin account's name and password whenever something needs admin rights.
+- `sudo` no longer works from your account — macOS's `sudo` only takes your own password. For admin work in Terminal, run `su localadmin` first, then `sudo`.
+- `04.Update-Mac.py` and `05.Secure-Mac.py` need `sudo`, so run them from a `su localadmin` shell. Homebrew still belongs to your account, though, so run `brew` commands from your own account. Install macOS updates from System Settings › General › Software Update.
+- Homebrew casks that use a `.pkg` installer need `sudo`, so they fail from your account.
 
 ---
 
@@ -203,5 +220,6 @@ repo="$(mktemp -d)" && git clone --depth 1 https://github.com/zonal-coyote-9/con
 ```bash
 python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/04.Update-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --run
 python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/05.Secure-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --all --report
+python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --report
 python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/MacSystemInfo.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --run
 ```

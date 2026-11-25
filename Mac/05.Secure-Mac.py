@@ -221,9 +221,9 @@ CATEGORIES
       Harden: sets the default permissions for new files and folders to
       077 (only you can read them) instead of macOS's 022 (every account
       on the Mac can read them). Takes effect after a restart. Other
-      accounts - including a --separate-admin account - can no longer
-      read files you create, e.g. a Homebrew install you set up from your
-      own account.
+      accounts - including a separate admin account from
+      06.Separate-Admin-Mac.py - can no longer read files you create,
+      e.g. a Homebrew install you set up from your own account.
       Restore: setting removed (macOS default: 022).
 
   --encrypted-dns
@@ -240,45 +240,9 @@ CATEGORIES
       Restore: the profile is removed (macOS default: the network's DNS
       server, unencrypted).
 
-  --separate-admin
-      NOT included in --all - opt in explicitly. Always runs last.
-      Harden: creates a separate local admin account (--new-admin NAME, or
-      you're asked for one), then removes the current user (or
-      --demote-user NAME) from the admin group, so day-to-day work happens
-      in a standard account and admin actions need the other account's
-      name and password. Safety checks, in order - any failure stops
-      BEFORE your account is demoted:
-        1. you type YES to confirm the plan;
-        2. the new account is created by sysadminctl, which prompts for its
-           password (and for yours, to grant it a Secure Token - see below);
-        3. it must exist and be in the admin group;
-        4. you type its password again and it must authenticate
-           (dscl -authonly) - this catches a mistyped password;
-        5. if your account has a Secure Token (Apple Silicon and FileVault
-           Macs), the new admin must have one too, or it couldn't install
-           macOS updates or unlock the disk at startup.
-      If the admin account already exists it's reused (checks 3-5 still
-      apply). Afterwards sudo no longer works from the demoted account;
-      macOS asks for the admin account's credentials instead.
-      Report: shows whether the user is an admin, and whether a separate
-      admin account exists.
-      Restore: adds --demote-user back to the admin group. Run it while
-      logged in as the admin account, e.g.
-      ./05.Secure-Mac.py --separate-admin --demote-user alice --restore-defaults
-      The admin account is left in place - deleting accounts isn't offered.
-
-  --new-admin NAME
-      Modifier for --separate-admin: short name of the admin account to
-      create or reuse.
-
-  --demote-user NAME
-      Modifier for --separate-admin: the account to remove from (or, on
-      restore, add back to) the admin group. Default: the current user.
-
   --all
       Runs every category above EXCEPT the opt-in ones: --firewall-strict,
-      --edge-strict, --bonjour, --umask, --encrypted-dns and
-      --separate-admin.
+      --edge-strict, --bonjour, --umask and --encrypted-dns.
 
   --restore-defaults
       Reverts the selected categories to macOS out-of-box defaults
@@ -298,14 +262,10 @@ EXAMPLES
   ./05.Secure-Mac.py --ssh --lockscreen --restore-defaults
   ./05.Secure-Mac.py --edge --edge-strict --report
   ./05.Secure-Mac.py --firewall --firewall-strict --encrypted-dns
-  ./05.Secure-Mac.py --separate-admin --new-admin localadmin
 """
 
 import argparse
-import getpass
-import os
 import plistlib
-import re
 import shutil
 import subprocess
 import sys
@@ -1402,132 +1362,6 @@ def category_edge_strict(mode):
 
 
 # ---------------------------------------------------------------------------
-# Separate admin account (opt-in, always runs last - see the --separate-admin
-# docstring entry for the safety checks and their order)
-# ---------------------------------------------------------------------------
-
-ADMIN_GROUP_SYSTEM_MEMBERS = {"root", "_mbsetupuser"}
-SHORT_NAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
-
-
-def _current_user():
-    return os.environ.get("SUDO_USER") or getpass.getuser()
-
-
-def _user_exists(user):
-    return sh(["dscl", ".", "-read", f"/Users/{user}", "UniqueID"])[0] == 0
-
-
-def _is_admin(user):
-    rc, out, _ = sh(["dseditgroup", "-o", "checkmember", "-m", user, "admin"])
-    return rc == 0 and out.startswith("yes")
-
-
-def _admin_members():
-    _, out, _ = sh(["dscl", ".", "-read", "/Groups/admin", "GroupMembership"])
-    members = out.split(":", 1)[1].split() if ":" in out else []
-    return [m for m in members if m not in ADMIN_GROUP_SYSTEM_MEMBERS]
-
-
-def _has_secure_token(user):
-    _, out, err = sh(["sysadminctl", "-secureTokenStatus", user])
-    return "ENABLED" in out + err  # sysadminctl reports this on stderr
-
-
-def category_separate_admin(mode, new_admin, demote_user):
-    cat = "SeparateAdmin"
-    demote_user = demote_user or _current_user()
-
-    if mode == "report":
-        report_row(cat, f"'{demote_user}' is an administrator", "no", "yes" if _is_admin(demote_user) else "no")
-        if new_admin:
-            ok = _user_exists(new_admin) and _is_admin(new_admin)
-            report_row(cat, f"Separate admin account '{new_admin}'", "yes", "yes" if ok else "no")
-        else:
-            others = [m for m in _admin_members() if m != demote_user]
-            report_row(cat, f"Separate admin account exists ({', '.join(others) or 'none'})",
-                       "yes", "yes" if others else "no")
-        return
-
-    if mode == "restore":
-        if _is_admin(demote_user):
-            log(cat, f"'{demote_user}' admin rights", "Already an administrator - nothing to do")
-        else:
-            run(["sudo", "dseditgroup", "-o", "edit", "-a", demote_user, "-t", "user", "admin"])
-            log(cat, f"'{demote_user}' admin rights",
-                "Restored" if _is_admin(demote_user) else "FAILED - check 'dseditgroup -o checkmember'")
-        log(cat, "Admin account", "Left in place - deleting accounts isn't offered; remove it in "
-                                  "System Settings > Users & Groups if you no longer need it")
-        return
-
-    if not new_admin:
-        new_admin = input("Short name for the new admin account (e.g. localadmin): ").strip()
-    if not SHORT_NAME_PATTERN.match(new_admin or ""):
-        log(cat, "Harden", f"Skipped - '{new_admin}' isn't a valid short name (lowercase letters, "
-                           "digits, _ or -, starting with a letter)")
-        return
-    if new_admin == demote_user:
-        log(cat, "Harden", "Skipped - the new admin account can't be the account being demoted")
-        return
-
-    need_token = _has_secure_token(demote_user)
-    exists = _user_exists(new_admin)
-    print(f"\nThis will {'reuse' if exists else 'create'} the admin account '{new_admin}', then remove "
-          f"'{demote_user}' from the admin group.")
-    print(f"Afterwards '{demote_user}' can't use sudo or approve admin prompts - you'll enter "
-          f"'{new_admin}' and its password instead.")
-    if input("Type YES to continue: ").strip() != "YES":
-        log(cat, "Harden", "Cancelled - nothing changed")
-        return
-
-    if exists:
-        if not _is_admin(new_admin):
-            log(cat, "Harden", f"Stopped - '{new_admin}' already exists but isn't an admin; pick another name")
-            return
-        log(cat, f"Admin account '{new_admin}'", "Already exists - reusing it")
-    else:
-        cmd = ["sudo", "sysadminctl", "-addUser", new_admin, "-fullName", "Administrator",
-               "-password", "-", "-admin"]
-        if need_token:
-            # Granting a Secure Token needs an existing token holder's credentials.
-            cmd += ["-adminUser", demote_user, "-adminPassword", "-"]
-            print(f"sysadminctl will ask for the NEW account's password, and for the password of "
-                  f"'{demote_user}' (to give the new account a Secure Token). Read each prompt carefully.")
-        else:
-            print("sysadminctl will ask for the NEW account's password.")
-        run(cmd)
-        if not (_user_exists(new_admin) and _is_admin(new_admin)):
-            log(cat, "Harden", f"Stopped - '{new_admin}' wasn't created as an admin; '{demote_user}' "
-                               "left unchanged")
-            return
-        log(cat, f"Admin account '{new_admin}'", "Created")
-
-    print(f"Confirm the password for '{new_admin}' - type it again:")
-    if subprocess.run(["dscl", ".", "-authonly", new_admin]).returncode != 0:
-        log(cat, "Harden", f"Stopped - the password for '{new_admin}' didn't authenticate; '{demote_user}' left "
-                           f"unchanged. Reset it with: sudo sysadminctl -resetPasswordFor {new_admin} "
-                           "-newPassword -")
-        return
-
-    if need_token and not _has_secure_token(new_admin):
-        log(cat, "Harden", f"Stopped - '{new_admin}' has no Secure Token, so it couldn't install macOS "
-                           f"updates or unlock FileVault; '{demote_user}' left unchanged. Grant one with: "
-                           f"sudo sysadminctl -secureTokenOn {new_admin} -password - "
-                           f"-adminUser {demote_user} -adminPassword -")
-        return
-
-    if not _is_admin(demote_user):
-        log(cat, f"'{demote_user}' admin rights", "Already a standard user")
-        return
-    run(["sudo", "dseditgroup", "-o", "edit", "-d", demote_user, "-t", "user", "admin"])
-    if _is_admin(demote_user):
-        log(cat, f"'{demote_user}' admin rights", "FAILED - still an administrator")
-    else:
-        log(cat, f"'{demote_user}' admin rights",
-            f"Removed - now a standard user; use '{new_admin}' when macOS asks for an administrator")
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -1566,13 +1400,6 @@ def build_parser():
     parser.add_argument("--encrypted-dns", action="store_true", dest="encrypted_dns",
                          help="NOT included in --all. Installs a Quad9 DNS-over-HTTPS profile "
                               "(you approve it in System Settings).")
-    parser.add_argument("--separate-admin", action="store_true", dest="separate_admin",
-                         help="NOT included in --all - opt in explicitly. Creates a separate admin "
-                              "account and removes the current user from the admin group.")
-    parser.add_argument("--new-admin", metavar="NAME", dest="new_admin",
-                         help="Modifier for --separate-admin: short name of the admin account.")
-    parser.add_argument("--demote-user", metavar="NAME", dest="demote_user",
-                         help="Modifier for --separate-admin: account to demote (default: current user).")
     parser.add_argument("--restore-defaults", action="store_true", dest="restore_defaults")
     parser.add_argument("--report", action="store_true")
     return parser
@@ -1616,9 +1443,8 @@ def main():
         "umask": args.umask,
         "encrypted_dns": args.encrypted_dns,
     }
-    separate_admin = args.separate_admin
 
-    if not any(selected.values()) and not any(opt_in.values()) and not separate_admin:
+    if not any(selected.values()) and not any(opt_in.values()):
         print("No categories selected. Use --all or specific flags. Run with --help for details.")
         return
 
@@ -1665,9 +1491,6 @@ def main():
         category_umask(mode)
     if opt_in["encrypted_dns"]:
         category_encrypted_dns(mode)
-    # Last on purpose: once the current user is demoted, sudo stops working for it.
-    if separate_admin:
-        category_separate_admin(mode, args.new_admin, args.demote_user)
 
     print()
     if mode == "report":

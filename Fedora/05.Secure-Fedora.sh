@@ -218,40 +218,9 @@
 #       Report mode adds a pending-update-count row instead of installing.
 #       Not affected by --restore-defaults.
 #
-#   --separate-admin
-#       NOT included in --all - opt in explicitly. Always runs last.
-#       Harden: creates a separate local admin account (--new-admin NAME,
-#       or you're asked for one) in the wheel group, then removes the user
-#       who ran sudo (or --demote-user NAME) from wheel, so day-to-day work
-#       happens in a standard account. Safety checks, in order - any failure
-#       stops BEFORE your account is demoted:
-#         1. you type YES to confirm the plan;
-#         2. passwd sets the new account's password (typed twice, and
-#            checked against --credential-hardening's password rules);
-#            if that fails the half-created account is removed again;
-#         3. it must be in wheel, have a password set, and sudo must
-#            actually grant it (ALL) ALL.
-#       If the admin account already exists it's reused (check 3 still
-#       applies). Sessions you already have open keep sudo until you log
-#       out - log out and back in for the change to take full effect.
-#       Report: shows whether the user is in wheel, and whether a separate
-#       admin account exists.
-#       Restore: adds --demote-user back to wheel. Run it from the admin
-#       account, e.g.
-#       sudo ./05.Secure-Fedora.sh --separate-admin --demote-user alice --restore-defaults
-#       The admin account is left in place - deleting accounts isn't offered.
-#
-#   --new-admin NAME
-#       Modifier for --separate-admin: name of the admin account to create
-#       or reuse.
-#
-#   --demote-user NAME
-#       Modifier for --separate-admin: the account to remove from (or, on
-#       restore, add back to) wheel. Default: the user who ran sudo.
-#
 #   --all
-#       Runs every category above EXCEPT --encrypted-dns, --privacy-strict,
-#       --firefox-strict and --separate-admin, which are opt-in only.
+#       Runs every category above EXCEPT --encrypted-dns, --privacy-strict
+#       and --firefox-strict, which are opt-in only.
 #
 #   --restore-defaults
 #       Reverts the selected categories to Fedora out-of-box defaults
@@ -269,7 +238,6 @@
 #   sudo ./05.Secure-Fedora.sh --ssh --sudo --restore-defaults
 #   sudo ./05.Secure-Fedora.sh --ssh --keep-ssh
 #   sudo ./05.Secure-Fedora.sh --dnf-update --flatpak-update
-#   sudo ./05.Secure-Fedora.sh --separate-admin --new-admin localadmin
 #
 # ---------------------------------------------------------------------------
 
@@ -300,9 +268,6 @@ FIREFOX_STRICT=0
 SYSMON=0
 DNF_UPDATE=0
 FLATPAK_UPDATE=0
-SEPARATE_ADMIN=0
-NEW_ADMIN=""
-DEMOTE_USER=""
 RESTORE_DEFAULTS=0
 REPORT=0
 
@@ -341,9 +306,6 @@ while [[ $# -gt 0 ]]; do
         --sysmon) SYSMON=1 ;;
         --dnf-update) DNF_UPDATE=1 ;;
         --flatpak-update) FLATPAK_UPDATE=1 ;;
-        --separate-admin) SEPARATE_ADMIN=1 ;;
-        --new-admin) NEW_ADMIN="${2:-}"; shift ;;
-        --demote-user) DEMOTE_USER="${2:-}"; shift ;;
         --restore-defaults) RESTORE_DEFAULTS=1 ;;
         --report) REPORT=1 ;;
         -h|--help) print_usage; exit 0 ;;
@@ -373,7 +335,7 @@ if [[ $ALL -eq 1 ]]; then
     SUDO_HARDENING=1; SERVICES=1; LOCKSCREEN=1; AUDIT=1
     CREDENTIAL_HARDENING=1; ATTACK_SURFACE_EXTRAS=1; PRIVACY=1
     AUTO_UPDATE=1; FIREFOX=1; SYSMON=1; DNF_UPDATE=1; FLATPAK_UPDATE=1
-    # ENCRYPTED_DNS, PRIVACY_STRICT, FIREFOX_STRICT and SEPARATE_ADMIN are opt-in only, not set by --all.
+    # ENCRYPTED_DNS, PRIVACY_STRICT and FIREFOX_STRICT are opt-in only, not set by --all.
 fi
 
 # Internal domains public resolvers can't answer - Firefox's DNS-over-HTTPS skips them.
@@ -383,7 +345,7 @@ dns_local_domains=("nativehome.net")
 if [[ $((FIREWALL + SELINUX + LUKS + SSH + NETWORK_DISCOVERY + ENCRYPTED_DNS + SUDO_HARDENING + \
         SERVICES + LOCKSCREEN + AUDIT + CREDENTIAL_HARDENING + ATTACK_SURFACE_EXTRAS + \
         PRIVACY + PRIVACY_STRICT + AUTO_UPDATE + FIREFOX + FIREFOX_STRICT + SYSMON + DNF_UPDATE + \
-        FLATPAK_UPDATE + SEPARATE_ADMIN)) -eq 0 ]]; then
+        FLATPAK_UPDATE)) -eq 0 ]]; then
     echo "No categories selected. Use --all or specific flags. Run with --help for details."
     exit 0
 fi
@@ -1410,91 +1372,6 @@ if [[ $FLATPAK_UPDATE -eq 1 ]]; then
         echo "[FlatpakUpdate] Updating flatpak apps..."
         flatpak update -y >/dev/null 2>&1
         log "FlatpakUpdate" "Upgrade all" "Done"
-    fi
-fi
-#endregion
-
-#region Separate admin account (opt-in, always last - see the header for the safety checks)
-if [[ $SEPARATE_ADMIN -eq 1 ]]; then
-    demote_user="${DEMOTE_USER:-${SUDO_USER:-}}"
-
-    in_wheel() { id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -qx wheel; }
-    user_exists() { id "$1" >/dev/null 2>&1; }
-
-    if [[ -z "$demote_user" || "$demote_user" == "root" ]]; then
-        log "SeparateAdmin" "$MODE" "Skipped - couldn't tell which account to use; run this with sudo from that account, or pass --demote-user NAME"
-    elif [[ "$MODE" == "report" ]]; then
-        report_row "SeparateAdmin" "'$demote_user' is an administrator (wheel)" "no" "$(in_wheel "$demote_user" && echo yes || echo no)"
-        if [[ -n "$NEW_ADMIN" ]]; then
-            report_row "SeparateAdmin" "Separate admin account '$NEW_ADMIN'" "yes" "$(user_exists "$NEW_ADMIN" && in_wheel "$NEW_ADMIN" && echo yes || echo no)"
-        else
-            others=$(getent group wheel | cut -d: -f4 | tr ',' '\n' | grep -vx "$demote_user" | grep -v '^$' | paste -sd, -)
-            report_row "SeparateAdmin" "Separate admin account exists (${others:-none})" "yes" "$([[ -n "$others" ]] && echo yes || echo no)"
-        fi
-    elif [[ "$MODE" == "restore" ]]; then
-        if in_wheel "$demote_user"; then
-            log "SeparateAdmin" "'$demote_user' admin rights" "Already in wheel - nothing to do"
-        else
-            usermod -aG wheel "$demote_user"
-            log "SeparateAdmin" "'$demote_user' admin rights" "$(in_wheel "$demote_user" && echo "Restored (log out and back in to pick it up)" || echo "FAILED - check 'id $demote_user'")"
-        fi
-        log "SeparateAdmin" "Admin account" "Left in place - deleting accounts isn't offered; remove it with 'userdel -r NAME' if you no longer need it"
-    else
-        new_admin="$NEW_ADMIN"
-        [[ -z "$new_admin" ]] && read -rp "Name for the new admin account (e.g. localadmin): " new_admin
-
-        if [[ ! "$new_admin" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
-            log "SeparateAdmin" "Harden" "Skipped - '$new_admin' isn't a valid user name (lowercase letters, digits, _ or -, starting with a letter)"
-        elif [[ "$new_admin" == "$demote_user" || "$new_admin" == "root" ]]; then
-            log "SeparateAdmin" "Harden" "Skipped - the new admin account can't be '$new_admin'"
-        else
-            echo
-            echo "This will $(user_exists "$new_admin" && echo reuse || echo create) the admin account '$new_admin', then remove '$demote_user' from wheel."
-            echo "Afterwards '$demote_user' can't use sudo or approve admin prompts - you'll use '$new_admin' and its password instead."
-            read -rp "Type YES to continue: " confirm
-            ok=1
-            if [[ "$confirm" != "YES" ]]; then
-                log "SeparateAdmin" "Harden" "Cancelled - nothing changed"
-                ok=0
-            elif user_exists "$new_admin"; then
-                if in_wheel "$new_admin"; then
-                    log "SeparateAdmin" "Admin account '$new_admin'" "Already exists - reusing it"
-                else
-                    log "SeparateAdmin" "Harden" "Stopped - '$new_admin' already exists but isn't in wheel; pick another name"
-                    ok=0
-                fi
-            else
-                useradd -m -G wheel -c "Administrator" "$new_admin"
-                echo "Set the password for '$new_admin':"
-                if passwd "$new_admin"; then
-                    log "SeparateAdmin" "Admin account '$new_admin'" "Created"
-                else
-                    userdel -r "$new_admin" >/dev/null 2>&1
-                    log "SeparateAdmin" "Harden" "Stopped - setting the password failed, so '$new_admin' was removed again; '$demote_user' left unchanged"
-                    ok=0
-                fi
-            fi
-
-            if [[ $ok -eq 1 ]]; then
-                pw_state=$(passwd -S "$new_admin" 2>/dev/null | awk '{print $2}')
-                if ! in_wheel "$new_admin"; then
-                    log "SeparateAdmin" "Harden" "Stopped - '$new_admin' isn't in wheel; '$demote_user' left unchanged"
-                elif [[ "$pw_state" != "P" && "$pw_state" != "PS" ]]; then
-                    log "SeparateAdmin" "Harden" "Stopped - '$new_admin' has no usable password (passwd -S: ${pw_state:-unknown}); '$demote_user' left unchanged"
-                elif ! sudo -l -U "$new_admin" 2>/dev/null | grep -qE '\(ALL( : ALL)?\) ALL'; then
-                    log "SeparateAdmin" "Harden" "Stopped - sudo doesn't grant '$new_admin' full rights (is '%wheel ALL=(ALL) ALL' in sudoers?); '$demote_user' left unchanged"
-                elif ! in_wheel "$demote_user"; then
-                    log "SeparateAdmin" "'$demote_user' admin rights" "Already a standard user"
-                else
-                    gpasswd -d "$demote_user" wheel >/dev/null
-                    if in_wheel "$demote_user"; then
-                        log "SeparateAdmin" "'$demote_user' admin rights" "FAILED - still in wheel"
-                    else
-                        log "SeparateAdmin" "'$demote_user' admin rights" "Removed from wheel - log out and back in to finish; use '$new_admin' for admin tasks"
-                    fi
-                fi
-            fi
-        fi
     fi
 fi
 #endregion

@@ -18,9 +18,8 @@
 
 .PARAMETER All
     Run every hardening (or, with -RestoreDefaults, every default-restore) category below,
-    EXCEPT -PrivacyStrict, -EdgeStrict and -SeparateAdmin, which are opt-in only - the first
-    two can break camera/microphone apps, plain-HTTP intranet pages, or self-signed internal
-    sites, and the last changes which account can approve admin prompts.
+    EXCEPT -PrivacyStrict and -EdgeStrict, which are opt-in only - they can break
+    camera/microphone apps, plain-HTTP intranet pages, or self-signed internal sites.
 
 .PARAMETER Defender
     Harden: real-time protection, cloud-delivered protection, PUA blocking,
@@ -179,32 +178,6 @@
     $sysmonZipUrl / $sysmonConfigUrl below before running if you want to verify them
     yourself first, and expect this section to need updating if either URL ever moves.
 
-.PARAMETER SeparateAdmin
-    NOT included in -All - opt in explicitly. Always runs last. Harden: creates a separate
-    local admin account (-NewAdminName, or you're asked for one), then removes the signed-in
-    user (or -DemoteUser) from the local Administrators group, so day-to-day work happens in a
-    standard account and UAC prompts ask for the admin account's password. Safety checks, in
-    order - any failure stops BEFORE your account is demoted:
-      1. you type YES to confirm the plan;
-      2. you type the new account's password twice and they must match;
-      3. the account must exist, be enabled and be in Administrators;
-      4. its password must actually authenticate (checked against the local SAM).
-    If the admin account already exists it's reused (checks 3-4 still apply). The new account's
-    password is set not to expire - an expired password can't be used at a UAC prompt, which
-    would leave you with no working admin. Your current elevated window keeps its rights until
-    closed; sign out and back in for the change to take full effect.
-    Report: shows whether the user is in Administrators, and whether a separate admin account
-    exists. Restore: adds -DemoteUser back to Administrators - run it from the admin account,
-    e.g. .\05.Secure-Windows.ps1 -SeparateAdmin -DemoteUser alice -RestoreDefaults. The admin
-    account is left in place - deleting accounts isn't offered.
-
-.PARAMETER NewAdminName
-    Modifier for -SeparateAdmin: name of the local admin account to create or reuse.
-
-.PARAMETER DemoteUser
-    Modifier for -SeparateAdmin: the account to remove from (or, on restore, add back to)
-    Administrators. Default: the user signed in at the console.
-
 .PARAMETER WindowsUpdate
     Searches Windows Update for software updates, downloads and installs anything pending
     via the built-in Microsoft.Update COM API (no external module required). May require
@@ -260,10 +233,6 @@
     Keeps the OpenSSH Server running but hardened (key-based auth only if keys exist).
 
 .EXAMPLE
-    .\05.Secure-Windows.ps1 -SeparateAdmin -NewAdminName localadmin
-    Creates 'localadmin' as an administrator and makes the signed-in user a standard user.
-
-.EXAMPLE
     .\05.Secure-Windows.ps1 -WindowsUpdate -StoreApps -WingetUpdate
     Installs all pending Windows Update, Microsoft Store, and winget-managed app updates.
 #>
@@ -295,9 +264,6 @@ param(
     [switch]$WindowsUpdate,
     [switch]$StoreApps,
     [switch]$WingetUpdate,
-    [switch]$SeparateAdmin,
-    [string]$NewAdminName,
-    [string]$DemoteUser,
     [switch]$RestoreDefaults,
     [switch]$Report
 )
@@ -327,7 +293,7 @@ if ($All) {
     $WindowsUpdate = $StoreApps = $WingetUpdate = $true
 }
 
-if (-not ($Defender -or $Firewall -or $BitLocker -or $Smb -or $NetworkDiscovery -or $Uac -or $Services -or $Rdp -or $Ssh -or $Lockscreen -or $Audit -or $CredentialHardening -or $AttackSurfaceExtras -or $Privacy -or $PrivacyStrict -or $Edge -or $EdgeStrict -or $Sysmon -or $WindowsUpdate -or $StoreApps -or $WingetUpdate -or $SeparateAdmin)) {
+if (-not ($Defender -or $Firewall -or $BitLocker -or $Smb -or $NetworkDiscovery -or $Uac -or $Services -or $Rdp -or $Ssh -or $Lockscreen -or $Audit -or $CredentialHardening -or $AttackSurfaceExtras -or $Privacy -or $PrivacyStrict -or $Edge -or $EdgeStrict -or $Sysmon -or $WindowsUpdate -or $StoreApps -or $WingetUpdate)) {
     Write-Host "No categories selected. Use -All or specific switches. Run with -? for help." -ForegroundColor Yellow
     exit 0
 }
@@ -1523,122 +1489,6 @@ if ($WingetUpdate) {
             Write-Host "[WingetUpdate] Upgrading all winget-managed apps..."
             winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --include-unknown
             Log "WingetUpdate" "Upgrade all" "Done - review output above for any per-app failures"
-        }
-    }
-}
-#endregion
-
-#region Separate admin account (opt-in, always last - see the -SeparateAdmin help for the safety checks)
-if ($SeparateAdmin) {
-    $adminsSid = "S-1-5-32-544"   # BUILTIN\Administrators, whatever it's called in this language
-
-    # Default to the user signed in at the console - if this elevated window was started with
-    # another account's credentials, $env:USERNAME would be that admin account, not you.
-    $demoteAccount = if ($DemoteUser) {
-        if ($DemoteUser.Contains('\')) { $DemoteUser } else { "$env:COMPUTERNAME\$DemoteUser" }
-    } else {
-        $console = (Get-CimInstance Win32_ComputerSystem).UserName
-        if ($console) { $console } else { "$env:COMPUTERNAME\$env:USERNAME" }
-    }
-    $demoteSid = try {
-        (New-Object Security.Principal.NTAccount($demoteAccount)).Translate([Security.Principal.SecurityIdentifier]).Value
-    } catch { $null }
-
-    # Membership by SID via ADSI - Get-LocalGroupMember throws on Entra ID / orphaned members.
-    function Get-AdminMemberSids {
-        $groupName = (Get-LocalGroup -SID $adminsSid).Name
-        $group = [ADSI]"WinNT://./$groupName,group"
-        @($group.Invoke("Members")) | ForEach-Object {
-            $bytes = $_.GetType().InvokeMember("objectSid", "GetProperty", $null, $_, $null)
-            (New-Object Security.Principal.SecurityIdentifier($bytes, 0)).Value
-        }
-    }
-    function Test-IsAdmin($Sid) { (Get-AdminMemberSids) -contains $Sid }
-    function Test-LocalPassword($Name, [securestring]$Password) {
-        Add-Type -AssemblyName System.DirectoryServices.AccountManagement
-        $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
-        try { $ctx.ValidateCredentials($Name, [Net.NetworkCredential]::new('', $Password).Password) }
-        finally { $ctx.Dispose() }
-    }
-
-    if (-not $demoteSid) {
-        if ($mode -eq "Report") { Add-ReportRow "SeparateAdmin" "Account to check ($demoteAccount)" "Found" "Not found" }
-        else { Log "SeparateAdmin" $mode "Skipped - couldn't resolve '$demoteAccount'; pass -DemoteUser NAME" }
-    }
-    elseif ($mode -eq "Report") {
-        Add-ReportRow "SeparateAdmin" "'$demoteAccount' is an administrator" "False" (Test-IsAdmin $demoteSid)
-        $adminSids = Get-AdminMemberSids
-        if ($NewAdminName) {
-            $u = Get-LocalUser -Name $NewAdminName -ErrorAction SilentlyContinue
-            Add-ReportRow "SeparateAdmin" "Separate admin account '$NewAdminName'" "True" ([bool]($u -and $u.Enabled -and ($adminSids -contains $u.SID.Value)))
-        } else {
-            $others = @(Get-LocalUser | Where-Object { $_.Enabled -and ($adminSids -contains $_.SID.Value) -and $_.SID.Value -ne $demoteSid }).Name
-            $label = if ($others) { $others -join ', ' } else { 'none' }
-            Add-ReportRow "SeparateAdmin" "Separate enabled admin account exists ($label)" "True" ([bool]$others)
-        }
-    }
-    elseif ($mode -eq "RestoreDefaults") {
-        if (Test-IsAdmin $demoteSid) {
-            Log "SeparateAdmin" "'$demoteAccount' admin rights" "Already an administrator - nothing to do"
-        } else {
-            Add-LocalGroupMember -SID $adminsSid -Member $demoteSid
-            $status = if (Test-IsAdmin $demoteSid) { "Restored (sign out and back in to pick it up)" } else { "FAILED - check Computer Management > Local Users and Groups" }
-            Log "SeparateAdmin" "'$demoteAccount' admin rights" $status
-        }
-        Log "SeparateAdmin" "Admin account" "Left in place - deleting accounts isn't offered; remove it in Settings > Accounts if you no longer need it"
-    }
-    else {
-        $name = if ($NewAdminName) { $NewAdminName } else { (Read-Host "Name for the new admin account (e.g. localadmin)").Trim() }
-        $existing = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
-
-        if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$') {
-            Log "SeparateAdmin" "Harden" "Skipped - '$name' isn't a valid local account name (letters, digits, . _ -, max 20 characters)"
-        }
-        elseif ($existing -and $existing.SID.Value -eq $demoteSid) {
-            Log "SeparateAdmin" "Harden" "Skipped - the new admin account can't be the account being demoted"
-        }
-        else {
-            Write-Host ""
-            Write-Host "This will $(if ($existing) {'reuse'} else {'create'}) the admin account '$name', then remove '$demoteAccount' from Administrators." -ForegroundColor Yellow
-            Write-Host "Afterwards '$demoteAccount' can't approve UAC prompts on its own - you'll enter '$name' and its password instead." -ForegroundColor Yellow
-            $ok = (Read-Host "Type YES to continue") -ceq "YES"
-            if (-not $ok) { Log "SeparateAdmin" "Harden" "Cancelled - nothing changed" }
-
-            if ($ok -and -not $existing) {
-                $pw1 = Read-Host "Password for '$name'" -AsSecureString
-                $pw2 = Read-Host "Type it again" -AsSecureString
-                if ([Net.NetworkCredential]::new('', $pw1).Password -cne [Net.NetworkCredential]::new('', $pw2).Password) {
-                    Log "SeparateAdmin" "Harden" "Stopped - the passwords didn't match; nothing created, '$demoteAccount' left unchanged"
-                    $ok = $false
-                } else {
-                    try {
-                        New-LocalUser -Name $name -Password $pw1 -FullName "Administrator" -Description "Separate admin account (05.Secure-Windows.ps1)" -PasswordNeverExpires -ErrorAction Stop | Out-Null
-                        Add-LocalGroupMember -SID $adminsSid -Member $name -ErrorAction Stop
-                        Log "SeparateAdmin" "Admin account '$name'" "Created"
-                    } catch {
-                        Log "SeparateAdmin" "Harden" "Stopped - couldn't create '$name' ($($_.Exception.Message)); '$demoteAccount' left unchanged"
-                        $ok = $false
-                    }
-                }
-            } elseif ($ok) {
-                Log "SeparateAdmin" "Admin account '$name'" "Already exists - reusing it"
-                $pw1 = Read-Host "Password for '$name' (to confirm it works)" -AsSecureString
-            }
-
-            if ($ok) {
-                $user = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
-                if (-not ($user -and $user.Enabled -and (Test-IsAdmin $user.SID.Value))) {
-                    Log "SeparateAdmin" "Harden" "Stopped - '$name' isn't an enabled administrator; '$demoteAccount' left unchanged"
-                } elseif (-not (Test-LocalPassword $name $pw1)) {
-                    Log "SeparateAdmin" "Harden" "Stopped - the password for '$name' didn't authenticate; '$demoteAccount' left unchanged. Reset it in Computer Management > Local Users and Groups"
-                } elseif (-not (Test-IsAdmin $demoteSid)) {
-                    Log "SeparateAdmin" "'$demoteAccount' admin rights" "Already a standard user"
-                } else {
-                    Remove-LocalGroupMember -SID $adminsSid -Member $demoteSid
-                    $status = if (Test-IsAdmin $demoteSid) { "FAILED - still an administrator" } else { "Removed - now a standard user; sign out and back in to finish, and use '$name' at UAC prompts" }
-                    Log "SeparateAdmin" "'$demoteAccount' admin rights" $status
-                }
-            }
         }
     }
 }

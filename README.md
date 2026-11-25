@@ -11,6 +11,7 @@ Every platform follows the same general shape:
 2. **Configure** — one-time, applies OS preference tweaks.
 3. **Secure** — optional, run any time after setup. Reversible hardening in independently-selectable categories, with harden / report / restore-defaults modes.
 4. **Update** — recurring, run any time to pull in OS/package updates. Not a first-run step.
+5. **Separate admin** — optional, one-time, run last. Creates a separate admin account and makes your everyday account a standard user.
 
 Each folder has its own README with full usage for every script: [Fedora](Fedora/README.md), [Mac](Mac/README.md), [Windows](Windows/README.md), [Git](Git/README.md), [Functions](Functions/README.md). The platform READMEs are also included in each platform's release download.
 

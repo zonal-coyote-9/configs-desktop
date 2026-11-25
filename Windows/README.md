@@ -8,6 +8,7 @@ PowerShell scripts for setting up, configuring, updating and hardening Windows 1
 | 2 | [02.Configure-Windows.ps1](02.Configure-Windows.ps1) | Once, after setup | Your normal user |
 | 4 | [04.Update-Windows.ps1](04.Update-Windows.ps1) | Any time, for recurring updates | Administrator |
 | 5 | [05.Secure-Windows.ps1](05.Secure-Windows.ps1) | Any time after setup (optional) | Administrator |
+| 6 | [06.Separate-Admin-Windows.ps1](06.Separate-Admin-Windows.ps1) | Once, last (optional) | Administrator (`-Report`: any) |
 | – | [New-EdgeProfile.ps1](New-EdgeProfile.ps1) | Any time | Your normal user |
 
 ## Before you start
@@ -127,14 +128,16 @@ Applies reversible security settings in independent categories. Run it from an A
 |---|---|
 | `-PrivacyStrict` | Turns off location services and blocks camera and microphone for all apps — **breaks Teams, Zoom and other video apps** until restored. |
 | `-EdgeStrict` | Stricter Edge policies, including HTTPS-only mode (**breaks plain-HTTP sites**) and no clicking through certificate warnings (**blocks self-signed internal sites** unless their root certificate is trusted). |
-| `-SeparateAdmin` | Creates a separate admin account and removes admin rights from your everyday account. See below. |
 
-### `-SeparateAdmin`
+---
 
-Moves you to a standard (non-admin) everyday account, with a separate account for admin tasks:
+## 06.Separate-Admin-Windows.ps1 — separate admin account (optional)
+
+Moves your everyday account to a standard (non-admin) account, with a separate local account for admin tasks. Run it **last**, after the other scripts, from an Administrator PowerShell started from your everyday account:
 
 ```powershell
-.\05.Secure-Windows.ps1 -SeparateAdmin -NewAdminName localadmin
+.\06.Separate-Admin-Windows.ps1 -Report                 # see where you stand - changes nothing
+.\06.Separate-Admin-Windows.ps1 -NewAdmin localadmin    # create localadmin, then demote you
 ```
 
 1. Shows the plan and asks you to type `YES`.
@@ -142,7 +145,21 @@ Moves you to a standard (non-admin) everyday account, with a separate account fo
 3. Checks the account is an enabled administrator and that its password really works.
 4. Only then removes your account from Administrators. Any failed check stops before this point, leaving your account unchanged.
 
-By default it demotes the user signed in at the console — even if you started the Administrator window with another account. Afterwards, UAC prompts ask for the admin account's name and password. Sign out and back in to finish. Parameters: `-NewAdminName NAME` (otherwise you're asked), `-DemoteUser NAME`. To undo, from the admin account: `.\05.Secure-Windows.ps1 -SeparateAdmin -DemoteUser YOURNAME -RestoreDefaults`. The admin account is never deleted automatically.
+| Parameter | What it does |
+|---|---|
+| `-Run` | Does the steps above, asking for the admin account's name. Not needed when `-NewAdmin` is given. |
+| `-NewAdmin NAME` | Name of the local admin account to create or reuse. |
+| `-DemoteUser NAME` | The account to demote: a local name or `DOMAIN\name`. Default: the user signed in at the console, even if you started the Administrator window with another account. |
+| `-Report` | Shows whether you're in Administrators and whether a separate admin account exists. Works from a normal (non-admin) PowerShell, so it works after you're demoted. |
+| `-RestoreDefaults` | Makes `-DemoteUser` an administrator again. Run it from an Administrator PowerShell signed in as the admin account: `.\06.Separate-Admin-Windows.ps1 -RestoreDefaults -DemoteUser YOURNAME`. |
+
+The admin account is never deleted automatically — remove it in Settings › Accounts if you no longer need it.
+
+**Afterwards:**
+- Sign out and back in to finish. Windows that are already elevated keep their rights until closed.
+- UAC prompts ask for the admin account's name and password instead of just **Yes**.
+- To run the Administrator scripts (01, 04, 05), right-click PowerShell or Terminal › **Run as administrator** and sign in as the admin account.
+- Only direct membership of Administrators is removed. If your account also gets admin rights through a group (for example a domain group added to Administrators), it keeps them, and `-Report` can't see that.
 
 ---
 
@@ -196,6 +213,11 @@ Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desk
 $script = Join-Path $env:TEMP '05.Secure-Windows.ps1'
 Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/05.Secure-Windows.ps1' -OutFile $script
 & $script -All -Report
+
+# 06.Separate-Admin-Windows.ps1
+$script = Join-Path $env:TEMP '06.Separate-Admin-Windows.ps1'
+Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1' -OutFile $script
+& $script -Report
 
 # New-EdgeProfile.ps1
 $script = Join-Path $env:TEMP 'New-EdgeProfile.ps1'

@@ -8,11 +8,12 @@ Scripts for setting up, configuring, updating and hardening **Fedora Workstation
 | 2 | [02.Configure-Fedora.sh](02.Configure-Fedora.sh) | Once, after setup |
 | 4 | [04.Update-Fedora.sh](04.Update-Fedora.sh) | Any time, for recurring updates |
 | 5 | [05.Secure-Fedora.sh](05.Secure-Fedora.sh) | Any time after setup (optional) |
+| 6 | [06.Separate-Admin-Fedora.sh](06.Separate-Admin-Fedora.sh) | Once, last (optional) |
 
 ## Requirements
 
 - Fedora Workstation with GNOME and `dnf`.
-- Run scripts 01, 02 and 04 as your **normal user** (they use `sudo` themselves where needed). Run 05 with `sudo`.
+- Run scripts 01, 02 and 04 as your **normal user** (they use `sudo` themselves where needed). Run 05 and 06 with `sudo`.
 - Run 01 and 02 from a terminal **inside your GNOME session** — GNOME settings and extensions need it.
 - All scripts are safe to re-run: steps that are already done are skipped or re-applied with the same result.
 
@@ -132,22 +133,37 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 | `--encrypted-dns` | Sends all DNS lookups encrypted (DNS-over-TLS) to Quad9. Your network's own domain, e.g. `nativehome.net`, still uses its DNS server. **Reconnect to the network (or restart) to apply fully.** |
 | `--privacy-strict` | Turns off location services and blocks the webcam — **breaks Zoom, Teams and other video apps** until restored. |
 | `--firefox-strict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**. |
-| `--separate-admin` | Creates a separate admin account and removes admin rights from your everyday account. See below. |
 
-### `--separate-admin`
+---
 
-Moves you to a standard (non-admin) everyday account, with a separate account for admin tasks:
+## 06.Separate-Admin-Fedora.sh — separate admin account (optional)
+
+Moves your everyday account to a standard (non-admin) account, with a separate account for admin tasks. Run it **last**, after the other scripts (01 and 02 need your account to have `sudo`), from your everyday account:
 
 ```bash
-sudo ./05.Secure-Fedora.sh --separate-admin --new-admin localadmin
+./06.Separate-Admin-Fedora.sh --report                      # see where you stand - changes nothing
+sudo ./06.Separate-Admin-Fedora.sh --new-admin localadmin   # create localadmin, then demote you
 ```
 
 1. Shows the plan and asks you to type `YES`.
 2. Creates the admin account in the `wheel` group (or reuses it). You set its password with `passwd`, typed twice; if that fails, the half-created account is removed again.
 3. Checks the account has a password and that sudo really gives it full rights.
-4. Only then removes your account from `wheel`. Any failed check stops before this point, leaving your account unchanged.
+4. Only then removes your account from `wheel`. Any failed check stops before this point, leaving your account unchanged. It also warns if a sudoers rule still gives your account full rights.
 
-Log out and back in afterwards — terminals already open keep sudo until you do. Options: `--new-admin NAME` (otherwise you're asked), `--demote-user NAME` (default: the user who ran sudo). To undo, run as the admin account: `sudo ./05.Secure-Fedora.sh --separate-admin --demote-user YOURNAME --restore-defaults`. The admin account is never deleted automatically.
+| Option | What it does |
+|---|---|
+| `--run` | Does the steps above, asking for the admin account's name. Not needed when `--new-admin` is given. |
+| `--new-admin NAME` | Name of the admin account to create or reuse. |
+| `--demote-user NAME` | The account to demote. Default: the user who ran `sudo`. |
+| `--report` | Shows whether you're in `wheel` and whether a separate admin account exists. Doesn't need `sudo`, so it works after you're demoted. |
+| `--restore-defaults` | Puts `--demote-user` back in `wheel`. Run it from the admin account (`su localadmin` in a terminal): `sudo ./06.Separate-Admin-Fedora.sh --restore-defaults --demote-user YOURNAME`. |
+
+The admin account is never deleted automatically — remove it with `sudo userdel -r NAME` if you no longer need it.
+
+**Afterwards:**
+- Log out and back in to finish. Terminals that are already open keep `sudo` until you do.
+- GNOME's admin prompts (Software updates, Settings) ask for the admin account's password.
+- `sudo` no longer works from your account. For admin work in a terminal, run `su localadmin` first, then `sudo` — that's also how to run `04.Update-Fedora.sh` and `05.Secure-Fedora.sh`.
 
 ---
 
@@ -160,4 +176,5 @@ curl -fsSL -o /tmp/01.Setup-Fedora.sh https://raw.githubusercontent.com/zonal-co
 curl -fsSL -o /tmp/02.Configure-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/02.Configure-Fedora.sh && bash /tmp/02.Configure-Fedora.sh --run
 curl -fsSL -o /tmp/04.Update-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/04.Update-Fedora.sh && bash /tmp/04.Update-Fedora.sh --run
 curl -fsSL -o /tmp/05.Secure-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/05.Secure-Fedora.sh && sudo bash /tmp/05.Secure-Fedora.sh --all --report
+curl -fsSL -o /tmp/06.Separate-Admin-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh && bash /tmp/06.Separate-Admin-Fedora.sh --report
 ```
