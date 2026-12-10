@@ -86,8 +86,9 @@ $categories = @(
             [pscustomobject]@{ Name = 'Duet Display'; Id = 'Kairos.DuetDisplay' }
             [pscustomobject]@{ Name = 'Fastfetch'; Id = 'Fastfetch-cli.Fastfetch' }
             [pscustomobject]@{ Name = 'Media Controls for Command Palette'; Id = 'JiriPolasek.MediaControlsforCommandPalette' }
-            [pscustomobject]@{ Name = 'Bitwarden'; Id = 'Bitwarden.Bitwarden' }
-            [pscustomobject]@{ Name = 'Bitwarden CLI'; Id = 'Bitwarden.CLI' }
+            [pscustomobject]@{ Name = 'Proton Pass'; Id = 'Proton.ProtonPass' }
+            [pscustomobject]@{ Name = 'Proton Drive'; Id = 'Proton.ProtonDrive' }
+            [pscustomobject]@{ Name = 'Proton Mail Bridge'; Id = 'Proton.ProtonMailBridge' }
             [pscustomobject]@{ Name = 'Ubiquiti WiFi Man Desktop'; Id = 'Ubiquiti.WiFimanDesktop' }
             [pscustomobject]@{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal' }
             [pscustomobject]@{ Name = 'Wireshark'; Id = 'WiresharkFoundation.Wireshark' }

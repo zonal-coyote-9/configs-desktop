@@ -72,8 +72,9 @@ CATEGORIES = [
     ]),
     ("Utilities", [
         App("Fastfetch", "formula", "fastfetch"),
-        App("Bitwarden", "cask", "bitwarden"),
-        App("Bitwarden CLI", "formula", "bitwarden-cli"),
+        App("Proton Pass", "cask", "proton-pass"),
+        App("Proton Drive", "cask", "proton-drive"),  # needed by 02.Configure-Mac.py --cloudstorage 'Proton Drive'
+        App("Proton Mail Bridge", "cask", "proton-mail-bridge"),
         App("Wireshark", "cask", "wireshark-app"),  # plain "wireshark" is the CLI-only formula
         App("Windows App", "mas", "1295203466"),
         App("OneDrive", "cask", "onedrive"),  # needed by 02.Configure-Mac.py --cloudstorage OneDrive
