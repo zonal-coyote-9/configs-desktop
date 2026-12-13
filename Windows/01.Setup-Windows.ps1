@@ -87,7 +87,6 @@ $categories = @(
             [pscustomobject]@{ Name = 'Fastfetch'; Id = 'Fastfetch-cli.Fastfetch' }
             [pscustomobject]@{ Name = 'Media Controls for Command Palette'; Id = 'JiriPolasek.MediaControlsforCommandPalette' }
             [pscustomobject]@{ Name = 'Proton Pass'; Id = 'Proton.ProtonPass' }
-            [pscustomobject]@{ Name = 'Proton Drive'; Id = 'Proton.ProtonDrive' }
             [pscustomobject]@{ Name = 'Proton Mail Bridge'; Id = 'Proton.ProtonMailBridge' }
             [pscustomobject]@{ Name = 'Ubiquiti WiFi Man Desktop'; Id = 'Ubiquiti.WiFimanDesktop' }
             [pscustomobject]@{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal' }

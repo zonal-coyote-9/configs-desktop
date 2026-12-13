@@ -62,15 +62,32 @@ Applies preferences for your account:
 
 - Minimize/maximize buttons on windows.
 - 24-hour clock in the top bar and in file-picker dialogs.
-- 90% opacity for the default Ptyxis terminal profile.
+- 90% opacity and the **One Half Dark** palette for the default Ptyxis terminal profile. Close and reopen Ptyxis to see the palette.
+- The shell prompt shared with the Mac and Windows setups, `user@host|HH:MM:SS|MM/DD/YY /full/path $`, plus `ls` colours that match the Mac. It's installed as `~/.bashrc.d/prompt.sh`; your `~/.bashrc` isn't replaced.
 - Stops GNOME Software starting in the background at every login (updates are handled by `04.Update-Fedora.sh`).
 - **AirPlay speaker discovery**, so AirPlay speakers on your network appear in Sound settings. This is permanent (it survives reboots). On Fedora 43 and later it uses Fedora's `pipewire-config-raop` package; on older releases it writes the same setting to `~/.config/pipewire/`. The audio services restart once, so sound drops for about a second.
 
+- **Folder redirection (optional):** moves Desktop, Documents and Downloads into OneDrive and leaves symlinks behind, the same way as the Mac script's `--cloudstorage`.
+
 ```bash
-./02.Configure-Fedora.sh --run
+./02.Configure-Fedora.sh --run                       # asks whether to redirect folders (Enter = no)
+./02.Configure-Fedora.sh --cloudstorage OneDrive     # redirect into OneDrive without asking
+./02.Configure-Fedora.sh --cloudstorage None         # skip redirection without asking
 ```
 
-No other options. It refuses to run as root or outside a desktop session, with an explanation.
+| Option | What it does |
+|---|---|
+| `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
+| `--cloudstorage NAME` | `'OneDrive'` or `'None'`. Case and spacing don't matter. Also accepted as `--cloud-storage`. |
+
+It refuses to run as root or outside a desktop session, with an explanation.
+
+**About folder redirection:**
+- OneDrive is the only choice here: OneDrive, Proton Drive and iCloud Drive have no official Linux apps. It uses `onedrive`, a community OneDrive client that Fedora packages in its own repositories. `01.Setup-Fedora.sh` offers it under Utilities.
+- Set the client up first: run `onedrive` once and follow its sign-in steps, then start background syncing with `systemctl --user enable --now onedrive`. Until you've signed in, redirection is skipped with a message.
+- The client keeps a full copy of your OneDrive on disk; it doesn't download files only when you open them, as Windows and the Mac do. If your OneDrive is large, limit what syncs with the client's `sync_list` file before the first sync.
+- It uses the same layout as the Mac and Windows: `Desktop`, `Documents`, and `Documents/Downloads` in the cloud. A custom `sync_dir` in `~/.config/onedrive/config` is respected.
+- A file that already exists in the cloud folder is never overwritten. If anything can't be moved, that folder stays where it is, with those files still inside.
 
 ---
 
@@ -167,9 +184,20 @@ The admin account is never deleted automatically — remove it with `sudo userde
 
 ---
 
+## Terminal/
+
+Terminal files installed by `02.Configure-Fedora.sh` — not run directly:
+
+| File | What it is |
+|---|---|
+| `prompt.sh` | The shared prompt and `ls` colours. Installed to `~/.bashrc.d/`. |
+| `One Half Dark.palette` | The shared colour scheme as a Ptyxis palette. Installed to `~/.local/share/org.gnome.Ptyxis/palettes/`. |
+
+---
+
 ## Run directly from GitHub
 
-These commands download the latest version from the `main` branch to `/tmp` and run it. Run only the command for the script you want. Review a script before running it; these scripts can change system settings and install software.
+These commands download the latest version from the `main` branch to `/tmp` and run it. Run only the command for the script you want. Review a script before running it; these scripts can change system settings and install software. `02.Configure-Fedora.sh` run this way skips the prompt and palette, because those files live in `Terminal/` — clone the repository to get them.
 
 ```bash
 curl -fsSL -o /tmp/01.Setup-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/01.Setup-Fedora.sh && bash /tmp/01.Setup-Fedora.sh --run

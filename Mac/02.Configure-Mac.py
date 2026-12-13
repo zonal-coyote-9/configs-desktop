@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 import argparse
+import base64
+import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -315,6 +319,92 @@ def install_terminal_profile(source, name):
         print(f"Installed Terminal profile '{name}'")
 
 
+# One Half Dark, the colour scheme shared by all three platforms. These are the same
+# values as Windows Terminal's built-in "One Half Dark" scheme and
+# Fedora/Terminal/One Half Dark.palette - change all three together.
+PALETTE_NAME = "One Half Dark"
+PALETTE = {
+    "BackgroundColor": "#282C34",
+    "TextColor": "#DCDFE4",
+    "TextBoldColor": "#DCDFE4",
+    "CursorColor": "#FFFFFF",
+    "SelectionColor": "#474E5D",
+    "ANSIBlackColor": "#282C34",
+    "ANSIRedColor": "#E06C75",
+    "ANSIGreenColor": "#98C379",
+    "ANSIYellowColor": "#E5C07B",
+    "ANSIBlueColor": "#61AFEF",
+    "ANSIMagentaColor": "#C678DD",
+    "ANSICyanColor": "#56B6C2",
+    "ANSIWhiteColor": "#DCDFE4",
+    "ANSIBrightBlackColor": "#5A6374",
+    "ANSIBrightRedColor": "#E06C75",
+    "ANSIBrightGreenColor": "#98C379",
+    "ANSIBrightYellowColor": "#E5C07B",
+    "ANSIBrightBlueColor": "#61AFEF",
+    "ANSIBrightMagentaColor": "#C678DD",
+    "ANSIBrightCyanColor": "#56B6C2",
+    "ANSIBrightWhiteColor": "#DCDFE4",
+}
+# First font that exists wins. SF Mono is Terminal's own default font.
+PALETTE_FONTS = ["SFMono-Regular", "Menlo-Regular"]
+PALETTE_FONT_SIZE = 12
+
+# Terminal.app stores each colour and the font as an archived NSColor/NSFont. JavaScript
+# for Automation (built into macOS) can make those archives, so no extra tools are needed.
+ARCHIVE_COLORS_JS = r"""
+ObjC.import('AppKit');
+function run(argv) {
+    const spec = JSON.parse(argv[0]);
+    const archive = obj => ObjC.unwrap(
+        $.NSKeyedArchiver.archivedDataWithRootObjectRequiringSecureCodingError(obj, false, null)
+            .base64EncodedStringWithOptions(0));
+    const out = {};
+    for (const key in spec.colors) {
+        const hex = spec.colors[key];
+        const part = i => parseInt(hex.substr(i, 2), 16) / 255;
+        out[key] = archive($.NSColor.colorWithSRGBRedGreenBlueAlpha(part(1), part(3), part(5), 1));
+    }
+    for (const name of spec.fonts) {
+        const font = $.NSFont.fontWithNameSize(name, spec.fontSize);
+        if (!font.isNil()) { out.Font = archive(font); break; }
+    }
+    return JSON.stringify(out);
+}
+"""
+
+
+def install_palette_profile():
+    """Create the "One Half Dark" Terminal profile and make it the default for new windows."""
+    spec = {"colors": PALETTE, "fonts": PALETTE_FONTS, "fontSize": PALETTE_FONT_SIZE}
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "archive.js"
+        script.write_text(ARCHIVE_COLORS_JS)
+        result = subprocess.run(["osascript", "-l", "JavaScript", str(script), json.dumps(spec)],
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f"Warning: couldn't build the '{PALETTE_NAME}' Terminal profile: {result.stderr.strip()}")
+            return
+
+        profile = {
+            "name": PALETTE_NAME,
+            "type": "Window Settings",
+            "ProfileCurrentVersion": 2.07,
+            "FontAntialias": True,
+        }
+        for key, encoded in json.loads(result.stdout).items():
+            profile[key] = base64.b64decode(encoded)
+
+        # No spaces in the file name: install_terminal_profile passes it to PlistBuddy unquoted.
+        profile_file = Path(tmp) / "palette.terminal"
+        with open(profile_file, "wb") as f:
+            plistlib.dump(profile, f)
+        install_terminal_profile(profile_file, PALETTE_NAME)
+
+    write_default("com.apple.Terminal", "Default Window Settings", "string", PALETTE_NAME)
+    write_default("com.apple.Terminal", "Startup Window Settings", "string", PALETTE_NAME)
+
+
 def configure_terminal():
     # Enable "focus follows mouse" for Terminal.app and all X11 apps
     write_default("com.apple.terminal", "FocusFollowsMouse", "bool", "true")
@@ -327,6 +417,7 @@ def configure_terminal():
         Path.home() / ".config/powershell/Microsoft.PowerShell_profile.ps1",
     )
     install_terminal_profile(TERMINAL_DIR / "PowerShell.terminal", "PowerShell")
+    install_palette_profile()
 
 
 # ---------------------------------------------------------------------------

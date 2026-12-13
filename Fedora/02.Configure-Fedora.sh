@@ -13,19 +13,50 @@ set -uo pipefail
 
 log() { echo "[$1] $2"; }
 
+# Prompt and palette files installed below live next to this script, in Terminal/.
+TERMINAL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Terminal"
+
 print_usage() {
     echo "Usage: ./02.Configure-Fedora.sh --run"
-    echo "  Applies GNOME preferences (window buttons, 24-hour clock, Ptyxis opacity),"
+    echo "  Applies GNOME preferences (window buttons, 24-hour clock, Ptyxis opacity and"
+    echo "  One Half Dark palette), installs the shared shell prompt to ~/.bashrc.d,"
     echo "  stops GNOME Software autostarting, and enables AirPlay speaker discovery."
+    echo "  Optionally moves Desktop/Documents/Downloads into OneDrive so they sync."
     echo "  Run as your normal user from a terminal inside your GNOME session."
-    echo "  --run       Apply the settings."
-    echo "  -h, --help  Show this help. Running with no options also shows it."
+    echo "  --run                Apply the settings, asking about cloud storage unless"
+    echo "                       --cloudstorage is given."
+    echo "  --cloudstorage NAME  'OneDrive', or 'None' to skip. Moves Desktop/Documents/"
+    echo "                       Downloads into OneDrive's sync folder (same layout as the"
+    echo "                       Mac and Windows scripts). Implies --run."
+    echo "  -h, --help           Show this help. Running with no options also shows it."
+}
+
+# Same option as 02.Configure-Mac.py --cloudstorage. OneDrive is the only provider here:
+# OneDrive, Proton Drive and iCloud Drive have no official Linux apps, and Fedora's own
+# repos carry a community OneDrive client (the 'onedrive' package, offered by
+# 01.Setup-Fedora.sh). Accepts any case and spacing, like the Mac script.
+CLOUD_PROVIDERS=("OneDrive")
+parse_cloud_provider() {
+    local key
+    key=$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -d ' -')
+    case "$key" in
+        none|skip|no) CLOUD_PROVIDER="" ;;
+        onedrive|one) CLOUD_PROVIDER="OneDrive" ;;
+        *) echo "Unknown cloud storage '$1' - use 'OneDrive' or 'None'." >&2; exit 1 ;;
+    esac
 }
 
 RUN=0
+CLOUD_PROVIDER_GIVEN=0
+CLOUD_PROVIDER=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --run|--Run) RUN=1 ;;
+        --cloudstorage|--cloud-storage)
+            [[ $# -ge 2 ]] || { echo "$1 needs a value: 'OneDrive' or 'None'." >&2; exit 1; }
+            parse_cloud_provider "$2"; CLOUD_PROVIDER_GIVEN=1; RUN=1; shift ;;
+        --cloudstorage=*|--cloud-storage=*)
+            parse_cloud_provider "${1#*=}"; CLOUD_PROVIDER_GIVEN=1; RUN=1 ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1 (run with --help)" >&2; exit 1 ;;
     esac
@@ -50,6 +81,28 @@ if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -z "${XDG_CURRENT_DESKTOP:-}" ]]; th
     echo "inside your GNOME session." >&2
     exit 1
 fi
+
+# Asked up front, before the sudo prompt and the slower steps, so the rest runs unattended.
+if [[ $CLOUD_PROVIDER_GIVEN -eq 0 ]]; then
+    while true; do
+        echo
+        echo "Redirect Desktop/Documents/Downloads into cloud storage?"
+        echo "  0) None - leave the folders where they are"
+        for i in "${!CLOUD_PROVIDERS[@]}"; do
+            echo "  $((i + 1))) ${CLOUD_PROVIDERS[$i]}"
+        done
+        read -rp "Choice [0]: " choice
+        choice=${choice:-0}
+        if [[ "$choice" == "0" ]]; then
+            CLOUD_PROVIDER=""
+            break
+        elif [[ "$choice" =~ ^[0-9]+$ ]] && (( 10#$choice >= 1 && 10#$choice <= ${#CLOUD_PROVIDERS[@]} )); then
+            CLOUD_PROVIDER="${CLOUD_PROVIDERS[$((10#$choice - 1))]}"
+            break
+        fi
+        echo "Invalid selection: '$choice'." >&2
+    done
+fi
 #endregion
 
 #region GNOME preferences
@@ -66,11 +119,51 @@ log "Clock" "24-hour time enabled"
 if gsettings list-schemas | grep -q '^org.gnome.Ptyxis$'; then
     ptyxis_profile=$(gsettings get org.gnome.Ptyxis default-profile-uuid 2>/dev/null | tr -d "'")
     if [[ -n "$ptyxis_profile" ]]; then
-        gsettings set "org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/$ptyxis_profile/" opacity 0.90
+        ptyxis_profile_path="org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/$ptyxis_profile/"
+        gsettings set "$ptyxis_profile_path" opacity 0.90
         log "Ptyxis" "Opacity set to 0.90 on default profile ($ptyxis_profile)"
+
+        # One Half Dark, the colour scheme shared with the Mac and Windows setups. Ptyxis
+        # doesn't ship it, so it's installed as a user palette; the palette's ID is its
+        # file name without .palette.
+        palette_file="$TERMINAL_DIR/One Half Dark.palette"
+        if [[ -f "$palette_file" ]]; then
+            mkdir -p "$HOME/.local/share/org.gnome.Ptyxis/palettes"
+            cp "$palette_file" "$HOME/.local/share/org.gnome.Ptyxis/palettes/"
+            gsettings set "$ptyxis_profile_path" palette 'One Half Dark'
+            log "Ptyxis" "One Half Dark palette set on default profile - close and reopen Ptyxis to see it"
+        else
+            log "Ptyxis" "Palette file not found at $palette_file - clone the whole repository to install it"
+        fi
     else
-        log "Ptyxis" "Could not determine default profile UUID - skipped opacity tweak"
+        log "Ptyxis" "Could not determine default profile UUID - skipped opacity and palette"
     fi
+fi
+#endregion
+
+#region Shell prompt
+# Same prompt and ls colours as Mac/Terminal/.zshrc and the PowerShell profiles.
+# Fedora's default ~/.bashrc loads every file in ~/.bashrc.d, so the prompt goes there
+# rather than replacing ~/.bashrc; an older .bashrc without that loop gets it added.
+if [[ -f "$TERMINAL_DIR/prompt.sh" ]]; then
+    mkdir -p "$HOME/.bashrc.d"
+    cp "$TERMINAL_DIR/prompt.sh" "$HOME/.bashrc.d/prompt.sh"
+    if ! grep -q 'bashrc\.d' "$HOME/.bashrc" 2>/dev/null; then
+        cat >> "$HOME/.bashrc" <<'EOF'
+
+# Added by 02.Configure-Fedora.sh - load ~/.bashrc.d/*, as Fedora's default .bashrc does.
+if [ -d ~/.bashrc.d ]; then
+    for rc in ~/.bashrc.d/*; do
+        [ -f "$rc" ] && . "$rc"
+    done
+    unset rc
+fi
+EOF
+        log "Shell" "Added a ~/.bashrc.d loader to ~/.bashrc"
+    fi
+    log "Shell" "Prompt and ls colours installed to ~/.bashrc.d/prompt.sh - open a new terminal to see them"
+else
+    log "Shell" "prompt.sh not found at $TERMINAL_DIR - clone the whole repository to install it"
 fi
 #endregion
 
@@ -123,6 +216,83 @@ fi
 systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null \
     && log "AirPlay" "Audio services restarted - AirPlay speakers should now appear in Sound settings" \
     || log "AirPlay" "Couldn't restart audio services - takes effect at next login"
+#endregion
+
+#region Cloud storage folder redirection
+# Moves Desktop/Documents/Downloads into the cloud sync folder and leaves symlinks behind,
+# exactly like 02.Configure-Mac.py, with the same layout in the cloud (Downloads goes
+# inside Documents, since it isn't one of OneDrive's standard folders).
+REDIRECTIONS=(
+    "Desktop|Desktop"
+    "Documents|Documents"
+    "Downloads|Documents/Downloads"
+)
+
+# The OneDrive client's sync folder, or nothing if it isn't set up yet. It counts as set
+# up once you've signed in (the client has saved a refresh token) and the folder exists.
+find_cloud_root() {
+    local config_dir="$HOME/.config/onedrive" sync_dir
+    [[ -f "$config_dir/refresh_token" ]] || return 0
+    sync_dir=$(sed -n 's/^[[:space:]]*sync_dir[[:space:]]*=[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' \
+        "$config_dir/config" 2>/dev/null | tail -n 1)
+    sync_dir=${sync_dir:-~/OneDrive}
+    sync_dir=${sync_dir/#\~/$HOME}
+    [[ -d "$sync_dir" ]] && echo "$sync_dir"
+}
+
+redirect_folder() {
+    local local_dir="$HOME/$1" cloud_dir="$2/$3" item dest
+    local -a items remaining
+
+    if [[ -L "$local_dir" ]]; then
+        log "Cloud storage" "$local_dir is already a symlink, skipping"
+        return
+    fi
+    mkdir -p "$cloud_dir"
+
+    if [[ -d "$local_dir" ]]; then
+        shopt -s dotglob nullglob
+        items=("$local_dir"/*)
+        log "Cloud storage" "Moving ${#items[@]} item(s) from $local_dir to $cloud_dir"
+        for item in "${items[@]}"; do
+            dest="$cloud_dir/$(basename "$item")"
+            if [[ -e "$dest" || -L "$dest" ]]; then
+                echo "Skipping $(basename "$item"): already exists at $dest" >&2
+                continue
+            fi
+            mv "$item" "$dest"
+        done
+        remaining=("$local_dir"/*)
+        shopt -u dotglob nullglob
+        if [[ ${#remaining[@]} -gt 0 ]]; then
+            echo "Refusing to remove $local_dir: ${#remaining[@]} item(s) could not be moved (name conflicts with the cloud folder)" >&2
+            return
+        fi
+        rmdir "$local_dir"
+    elif [[ -e "$local_dir" ]]; then
+        echo "$local_dir exists but isn't a directory, skipping" >&2
+        return
+    fi
+
+    ln -s "$cloud_dir" "$local_dir"
+    log "Cloud storage" "Linked $local_dir -> $cloud_dir"
+}
+
+if [[ -z "$CLOUD_PROVIDER" ]]; then
+    log "Cloud storage" "Folder redirection skipped"
+else
+    cloud_root=$(find_cloud_root)
+    if [[ -z "$cloud_root" ]]; then
+        # Moving files into a folder the client isn't syncing would strand them locally
+        # under a misleading name, so wait until it's really set up.
+        log "Cloud storage" "OneDrive isn't set up yet - install the 'onedrive' package, run 'onedrive' once to sign in, start syncing with 'systemctl --user enable --now onedrive', then re-run with --cloudstorage OneDrive"
+    else
+        log "Cloud storage" "Redirecting into OneDrive at $cloud_root"
+        for entry in "${REDIRECTIONS[@]}"; do
+            redirect_folder "${entry%%|*}" "$cloud_root" "${entry#*|}"
+        done
+    fi
+fi
 #endregion
 
 echo

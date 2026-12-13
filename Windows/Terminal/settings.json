@@ -28,7 +28,15 @@
     ],
     "profiles": 
     {
-        "defaults": {},
+        "defaults":
+        {
+            "colorScheme": "One Half Dark",
+            "font":
+            {
+                "face": "Cascadia Mono",
+                "size": 12
+            }
+        },
         "list": 
         [
             {

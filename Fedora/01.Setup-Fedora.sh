@@ -194,6 +194,7 @@ cat_office=(
 )
 cat_utilities=(
     "Fastfetch|dnf|fastfetch"
+    "OneDrive (community client from Fedora's repos)|dnf|onedrive"
     "Wireshark|dnf|wireshark"
     "Remmina (RDP client - counterpart to Windows App)|flatpak|org.remmina.Remmina"
     "Raspberry Pi Imager|flatpak|org.raspberrypi.rpi-imager"

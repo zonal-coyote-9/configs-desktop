@@ -60,7 +60,7 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 - **Apps:** TextEdit opens plain-text documents; Mail and Music tweaks; Photos doesn't open when a device is plugged in; save dialogs and print panels open expanded; new documents save to disk instead of iCloud.
 - **Input:** tap to click, bottom-right-corner right-click, full keyboard access.
 - **System:** startup chime muted, Application Firewall and stealth mode on, automatic software updates on, a login-window message, and system info shown when you click the login-window clock.
-- **Terminal:** installs the files from [Terminal/](Terminal/) (see below) and the "PowerShell" Terminal profile.
+- **Terminal:** installs the files from [Terminal/](Terminal/) (see below) and the "PowerShell" Terminal profile, and creates a "One Half Dark" Terminal profile (SF Mono 12) that new windows use by default. The same colour scheme and prompt are set up on Windows and Fedora.
 - **Folder redirection (optional):** moves Desktop, Documents and Downloads into a cloud storage folder and leaves shortcuts behind, so they sync.
 
 ```bash
@@ -196,9 +196,9 @@ Shell configuration installed by `02.Configure-Mac.py` — not run directly:
 
 | File | What it is |
 |---|---|
-| `.zshrc` | Custom prompt (user, host, time, folder) that loads every alias file below. |
+| `.zshrc` | Prompt in the form `user@host\|HH:MM:SS\|MM/DD/YY /full/path %` (the same on all three platforms), coloured `ls` output, and loads every alias file below. |
 | `.bash_aliases/` | Aliases grouped by topic: `base`, `cleanup`, `diagnostics`, `docker`, `git`, `safety` (`rm` asks before deleting, `cp`/`mv` before overwriting), and `unix` (modern tools like `eza`/`bat`, only used if installed). |
-| `Microsoft.PowerShell_profile.ps1` | PowerShell prompt showing date, last command's run time, user and folder. |
+| `Microsoft.PowerShell_profile.ps1` | The same prompt for PowerShell, folder and file colours to match `ls`, and an `ls` that accepts Unix flags such as `ls -al`. Its look-and-feel section is shared with the Windows profile. |
 | `PowerShell.terminal` | A Terminal.app profile named "PowerShell". |
 
 ---

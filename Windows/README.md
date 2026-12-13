@@ -65,12 +65,30 @@ Applies preferences for your account (no Administrator rights needed):
 
 - 24-hour time across Windows, including the taskbar clock.
 - File extensions always shown in File Explorer (also helps you spot disguised files like `invoice.pdf.exe`).
+- The terminal look shared with the Mac and Fedora setups: installs the PowerShell profile from [Terminal/](Terminal/) for PowerShell 7 and Windows PowerShell, and sets Windows Terminal's default colour scheme to **One Half Dark** with Cascadia Mono 12. Other Terminal settings are left alone. An existing profile or settings file is backed up as `.bak` first.
+  - The Terminal step needs **PowerShell 7** (run the script with `pwsh`), and Windows Terminal must have been opened once so its settings file exists. If either is missing, it says so and skips that step.
+  - Colour for files and folders needs PowerShell 7.2 or later; Windows PowerShell gets the prompt only.
+- **Folder redirection (optional):** moves Desktop, Documents and Downloads into a cloud storage folder so they sync, the same way as the Mac script's `--cloudstorage`.
 
 ```powershell
-.\02.Configure-Windows.ps1 -Run
+.\02.Configure-Windows.ps1 -Run                         # asks whether to redirect folders (Enter = no)
+.\02.Configure-Windows.ps1 -CloudStorage OneDrive       # redirect into OneDrive without asking
+.\02.Configure-Windows.ps1 -CloudStorage None           # skip redirection without asking
 ```
 
-No other parameters. Sign out and back in to see the changes everywhere.
+| Parameter | What it does |
+|---|---|
+| `-Run` | Applies the settings, asking about folder redirection. Not needed when `-CloudStorage` is given. |
+| `-CloudStorage NAME` | `'OneDrive'`, `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`onedrive`, `icloud` work). |
+
+**About folder redirection:**
+- The provider's app must already be installed, signed in and synced. The script only uses a sync folder that the app has registered with Windows, so a folder left behind by an uninstalled app isn't used. If none is found, redirection is skipped with a message.
+- It uses the same layout as the Mac: `Desktop`, `Documents`, and `Documents\Downloads` in the cloud (OneDrive doesn't back up a top-level Downloads folder).
+- Folders are moved the way Windows itself does it (the same setting as a folder's Properties › Location tab), not with links.
+- A file that already exists in the cloud folder is never overwritten. If anything can't be moved, that folder stays where it is, with those files still inside.
+- A folder that's already somewhere other than its default location (for example in another provider's sync folder) is skipped, so files are never pulled out of another sync folder. To move it, first use **Restore Default** on its Properties › Location tab, then re-run.
+
+Sign out and back in to see the changes everywhere.
 
 ---
 
@@ -184,7 +202,7 @@ Windows Terminal and PowerShell configuration — not run directly:
 |---|---|
 | `TermSetup.ps1` | Replaces Windows Terminal's settings folder with a link to `%OneDriveConsumer%\Apps\Terminal\Win`, so Terminal settings sync through OneDrive. Called automatically by `01.Setup-Windows.ps1`; to run it yourself, use `.\TermSetup.ps1 -Run`. **It deletes the existing settings folder first** — only run it once OneDrive is installed and syncing. |
 | `settings.json`, `state.json`, `elevated-state.json`, `Microsoft_logo_azure.png` | Windows Terminal settings and assets. |
-| `Microsoft.PowerShell_profile.ps1` | PowerShell prompt showing date, last command's run time, user and folder. It also loads tools from `C:\Tools` and `C:\CeiseData`, which only exist on the author's work machines — remove those lines before using it elsewhere. |
+| `Microsoft.PowerShell_profile.ps1` | Prompt in the form `user@host\|HH:mm:ss\|MM/dd/yy C:\full\path >` (the same on all three platforms), folder and file colours to match `ls` on Mac and Fedora, and an `ls` that accepts Unix flags such as `ls -al`. Installed by `02.Configure-Windows.ps1`. It also loads the author's work tools from `C:\Tools` and `C:\CeiseData`, but only on machines where they exist. |
 | `MyFunctions.ps1` | `Get-ExternalIP` (shows your public IP address). It also tries to load function files from a `Functions\` folder that isn't part of this repo, so those lines fail unless you provide the files. |
 
 ---
