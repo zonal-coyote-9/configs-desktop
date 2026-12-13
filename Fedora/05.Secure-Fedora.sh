@@ -31,6 +31,9 @@
 #       Harden: SELinux set to Enforcing (both runtime and /etc/selinux/config).
 #       Restore: no-op note - Fedora already ships SELinux Enforcing by
 #       default, so there is nothing weaker to revert to.
+#       Also reports Secure Boot and kernel lockdown status - the closest
+#       Fedora gets to the Windows script's -Vbs. Neither can be turned on
+#       from a running system, so harden mode only says how if they're off.
 #
 #   --luks
 #       Report/harden-status only for whole-disk encryption. Unlike
@@ -99,9 +102,13 @@
 #       sharing), and gnome-remote-desktop (GNOME Remote Desktop/Screen
 #       Sharing) if present - rarely-needed network services, same idea as
 #       the Windows script's RemoteRegistry/WMPNetworkSvc and the Mac
-#       script's --sharing.
+#       script's --sharing. Also disables cups-browsed (network printers
+#       are no longer added automatically - ones you add yourself keep
+#       working) and removes telnet-server, tftp-server, net-snmp and
+#       vsftpd if installed (RHEL 9 STIG).
 #       Restore: sets them back to disabled/not-started, which is already
-#       Fedora Workstation's stock state for all of them.
+#       Fedora Workstation's stock state for all of them, and re-enables
+#       cups-browsed. Removed packages aren't reinstalled.
 #
 #   --lockscreen
 #       Harden: 10-minute idle screen lock (GNOME), autorun/automount
@@ -109,7 +116,9 @@
 #       system database (the closest Linux analogue to a Windows HKLM
 #       policy key) and locked so a user session can't override it. Also
 #       disables GDM automatic login if it was configured (same as the Mac
-#       and Windows scripts).
+#       and Windows scripts). Also hides notifications on the lock screen,
+#       and hides the list of accounts on the login screen, so you type your
+#       user name as well as your password (RHEL 9 STIG).
 #       Restore: removes the dconf override + lock files. Automatic login
 #       is left disabled - re-enabling passwordless login isn't offered.
 #
@@ -118,8 +127,10 @@
 #       /etc/passwd, /etc/group, /etc/shadow, sudoers, the faillock
 #       database, and privileged (setuid-root) execve calls - the closest
 #       Linux analogue to Windows' logon/account-management/privilege-use
-#       auditing.
-#       Restore: removes the added rule file. auditd itself is left running
+#       auditing. Also the RHEL 9 STIG's rules for kernel module loading,
+#       mounts, permission/ownership changes, failed file access, time and
+#       SELinux policy changes, and audit log files raised from 8 to 32 MB.
+#       Restore: removes the added rule file and sets the log size back. auditd itself is left running
 #       (stopping a security logging service isn't offered, same caution
 #       as several Windows restore paths).
 #
@@ -128,18 +139,24 @@
 #       after 10 bad attempts), password quality raised to a 14-character
 #       minimum with at least 3 of 4 character classes (lowercase,
 #       uppercase, digits, symbols) - the same baseline as the Windows and
-#       Mac scripts. Reports (does not force)
+#       Mac scripts. Your last 10 passwords can't be reused (pam_pwhistory,
+#       checked at the next password change). Reports (does not force)
 #       whether "nullok" appears in any authselect-managed PAM file.
-#       Restore: pam_faillock feature disabled again, pwquality reverted to
+#       Restore: pam_faillock and password history disabled again, pwquality reverted to
 #       Fedora's stock 8-character minimum with no complexity requirement.
 #
 #   --attack-surface-extras
 #       Harden: kernel/network sysctl hardening (kptr_restrict, ptrace_scope,
 #       dmesg_restrict, rp_filter, SYN cookies, no core dumps, protected
 #       symlinks/hardlinks), rare legacy filesystem kernel modules
-#       blacklisted, and the ctrl-alt-del reboot target masked.
+#       blacklisted, and the ctrl-alt-del reboot target masked. Also from
+#       the RHEL 9 STIG: source-routed packets and ICMP redirects ignored
+#       (IPv4 + IPv6), broadcast pings ignored, unprivileged BPF off, BPF
+#       JIT hardened, and kexec off.
 #       Restore: sysctl drop-in removed and reloaded, core-dump limit
 #       removed, filesystem blacklist removed, ctrl-alt-del target unmasked.
+#       The sysctl values go back to Fedora's defaults at the next reboot
+#       (unprivileged BPF and kexec can't be switched back on before then).
 #
 #   --privacy
 #       Harden: ABRT automatic problem reporting turned off, NetworkManager
@@ -174,7 +191,8 @@
 #       DNS-over-HTTPS change routes Firefox's DNS through Cloudflare/
 #       Mozilla's resolver, except for the internal domains in
 #       $dns_local_domains (nativehome.net), which keep using the system
-#       resolver so homelab names still work.
+#       resolver so homelab names still work. Also from the DISA Firefox
+#       STIG: TLS 1.2 minimum, pop-up blocker locked on.
 #       Restore: the added policy keys are removed from policies.json,
 #       Firefox's own defaults apply again.
 #
@@ -183,7 +201,8 @@
 #       tracking protection to Strict and locks it, disables Firefox Sync,
 #       disables the built-in password manager, disables search-suggest,
 #       blocks bypassing invalid-certificate/Safe-Browsing warnings, and
-#       forces HTTPS-Only mode. HTTPS-Only mode will break any plain-HTTP
+#       forces HTTPS-Only mode, and blocks sites asking for your location.
+#       HTTPS-Only mode will break any plain-HTTP
 #       intranet/homelab page you browse to, same caveat as the Windows
 #       script's EdgeStrict.
 #       Restore: all of the above removed from policies.json.
@@ -414,11 +433,28 @@ fi
 #region SELinux
 if [[ $SELINUX -eq 1 ]]; then
     cfg_file="/etc/selinux/config"
+    secure_boot_state() {
+        if ! command -v mokutil >/dev/null 2>&1; then echo "unknown (mokutil not installed)"
+        elif mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then echo "enabled"
+        else echo "disabled"; fi
+    }
+    kernel_lockdown_state() {
+        # The active mode is the bracketed one, e.g. "none [integrity] confidentiality".
+        local mode
+        mode=$(grep -oP '\[\K[a-z]+(?=\])' /sys/kernel/security/lockdown 2>/dev/null)
+        case "$mode" in
+            integrity|confidentiality) echo "active" ;;
+            none) echo "off" ;;
+            *) echo "unknown" ;;
+        esac
+    }
     if [[ "$MODE" == "report" ]]; then
         runtime=$(getenforce 2>/dev/null || echo "Unknown")
         report_row "SELinux" "Runtime mode" "Enforcing" "$runtime"
         cfgval=$(grep -E '^SELINUX=' "$cfg_file" 2>/dev/null | cut -d= -f2)
         report_row "SELinux" "Configured mode (/etc/selinux/config)" "enforcing" "${cfgval:-unknown}"
+        report_row "SELinux" "Secure Boot" "enabled" "$(secure_boot_state)"
+        report_row "SELinux" "Kernel lockdown" "active" "$(kernel_lockdown_state)"
     elif [[ "$MODE" == "restore" ]]; then
         log "SELinux" "Restore" "No-op - Fedora ships SELinux Enforcing by default, nothing weaker to revert to"
     else
@@ -432,6 +468,15 @@ if [[ $SELINUX -eq 1 ]]; then
         if [[ -f "$cfg_file" ]]; then
             sed -i 's/^SELINUX=.*/SELINUX=enforcing/' "$cfg_file"
             log "SELinux" "Configured mode" "Set to enforcing in $cfg_file"
+        fi
+        # Secure Boot and kernel lockdown are the closest Fedora gets to Windows' VBS and
+        # memory integrity. Neither can be turned on from a running system, so these are
+        # status checks only.
+        if [[ "$(secure_boot_state)" != "enabled" ]]; then
+            log "SELinux" "Secure Boot" "$(secure_boot_state) - turn it on in the PC's UEFI settings (Fedora's kernel is signed, so it boots with Secure Boot on)"
+        fi
+        if [[ "$(kernel_lockdown_state)" != "active" ]]; then
+            log "SELinux" "Kernel lockdown" "$(kernel_lockdown_state) - Fedora turns it on automatically when Secure Boot is on"
         fi
     fi
 fi
@@ -674,6 +719,37 @@ if [[ $SERVICES -eq 1 ]]; then
             log "Services" "$svc disabled" "Done"
         fi
     done
+
+    # cups-browsed adds printers it finds on the network automatically. It's on by default,
+    # so restore turns it back on. Printers you add yourself in Settings keep working.
+    if systemctl list-unit-files cups-browsed.service 2>/dev/null | grep -q cups-browsed; then
+        if [[ "$MODE" == "report" ]]; then
+            report_row "Services" "cups-browsed.service disabled" "disabled" "$(systemctl is-enabled cups-browsed.service 2>/dev/null || echo unknown)"
+        elif [[ "$MODE" == "restore" ]]; then
+            systemctl enable --now cups-browsed.service >/dev/null 2>&1
+            log "Services" "cups-browsed.service" "Re-enabled (Fedora default)"
+        else
+            systemctl disable --now cups-browsed.service >/dev/null 2>&1
+            log "Services" "cups-browsed.service disabled" "Done - network printers are no longer added automatically"
+        fi
+    fi
+
+    # Legacy network servers the RHEL 9 STIG says mustn't be installed. None are installed
+    # on Fedora Workstation by default, so restore doesn't reinstall them.
+    legacy_packages=(telnet-server tftp-server net-snmp vsftpd)
+    installed_legacy=()
+    for pkg in "${legacy_packages[@]}"; do
+        rpm -q "$pkg" >/dev/null 2>&1 && installed_legacy+=("$pkg")
+    done
+    if [[ "$MODE" == "report" ]]; then
+        for pkg in "${legacy_packages[@]}"; do
+            rpm -q "$pkg" >/dev/null 2>&1 && found="installed" || found="not installed"
+            report_row "Services" "$pkg package" "not installed" "$found"
+        done
+    elif [[ "$MODE" == "harden" && ${#installed_legacy[@]} -gt 0 ]]; then
+        dnf remove -y "${installed_legacy[@]}" >/dev/null 2>&1
+        log "Services" "Legacy servers removed" "${installed_legacy[*]}"
+    fi
 fi
 #endregion
 
@@ -684,6 +760,9 @@ if [[ $LOCKSCREEN -eq 1 ]]; then
     dconf_file="$dconf_dir/00-hardening"
     dconf_lock_file="$dconf_locks_dir/00-hardening"
     profile_file="/etc/dconf/profile/user"
+    # The login screen reads its own dconf database ("gdm"), set up by the gdm package.
+    gdm_dconf_dir="/etc/dconf/db/gdm.d"
+    gdm_dconf_file="$gdm_dconf_dir/01-hardening"
     gdm_conf="/etc/gdm/custom.conf"
     autologin=$(grep -oP '^\s*AutomaticLoginEnable\s*=\s*\K\w+' "$gdm_conf" 2>/dev/null | tail -1)
 
@@ -694,11 +773,15 @@ if [[ $LOCKSCREEN -eq 1 ]]; then
         report_row "Lockscreen" "Screensaver lock-enabled" "true" "$lock"
         automount=$(grep -A5 '\[org/gnome/desktop/media-handling\]' "$dconf_file" 2>/dev/null | grep -oP 'automount=\K\w+' || echo "not set")
         report_row "Lockscreen" "Automount removable media" "false" "$automount"
+        lock_notify=$(grep -A3 '\[org/gnome/desktop/notifications\]' "$dconf_file" 2>/dev/null | grep -oP 'show-in-lock-screen=\K\w+' || echo "not set")
+        report_row "Lockscreen" "Notifications on the lock screen" "false" "$lock_notify"
+        user_list=$(grep -oP 'disable-user-list=\K\w+' "$gdm_dconf_file" 2>/dev/null || echo "not set")
+        report_row "Lockscreen" "Login screen user list hidden" "true" "$user_list"
         report_row "Lockscreen" "GDM automatic login" "false" "${autologin:-false}"
     elif [[ "$MODE" == "restore" ]]; then
-        rm -f "$dconf_file" "$dconf_lock_file"
+        rm -f "$dconf_file" "$dconf_lock_file" "$gdm_dconf_file"
         dconf update
-        log "Lockscreen" "dconf overrides removed" "Reverted to Fedora Workstation defaults (screen blank/lock timing, automount left to the user's own setting)"
+        log "Lockscreen" "dconf overrides removed" "Reverted to Fedora Workstation defaults (screen blank/lock timing, automount and lock-screen notifications left to the user's own setting, login screen lists users again)"
         log "Lockscreen" "Automatic login" "Left disabled - re-enabling passwordless login isn't offered"
     else
         mkdir -p "$dconf_dir" "$dconf_locks_dir"
@@ -714,6 +797,9 @@ lock-delay=uint32 0
 [org/gnome/desktop/media-handling]
 automount=false
 automount-open=false
+
+[org/gnome/desktop/notifications]
+show-in-lock-screen=false
 EOF
         cat > "$dconf_lock_file" <<'EOF'
 /org/gnome/desktop/session/idle-delay
@@ -721,6 +807,15 @@ EOF
 /org/gnome/desktop/screensaver/lock-delay
 /org/gnome/desktop/media-handling/automount
 /org/gnome/desktop/media-handling/automount-open
+/org/gnome/desktop/notifications/show-in-lock-screen
+EOF
+        # Hide the list of accounts on the login screen, so you type your user name as well
+        # as your password (RHEL 9 STIG; the counterpart to Windows not listing admin accounts).
+        mkdir -p "$gdm_dconf_dir"
+        cat > "$gdm_dconf_file" <<'EOF'
+# Managed by secure-fedora.sh - do not edit by hand
+[org/gnome/login-screen]
+disable-user-list=true
 EOF
         if [[ -f "$profile_file" ]] && ! grep -q '^system-db:local' "$profile_file"; then
             echo 'system-db:local' >> "$profile_file"
@@ -728,7 +823,7 @@ EOF
             printf 'user-db:user\nsystem-db:local\n' > "$profile_file"
         fi
         dconf update
-        log "Lockscreen" "10-minute idle lock + autorun/automount disabled (machine-wide, locked)" "Done"
+        log "Lockscreen" "10-minute idle lock, autorun/automount and lock-screen notifications off (machine-wide, locked), login screen user list hidden" "Done"
 
         if [[ "${autologin,,}" == "true" ]]; then
             sed -i -E 's/^(\s*AutomaticLoginEnable\s*=\s*).*/\1false/I' "$gdm_conf"
@@ -743,12 +838,23 @@ fi
 #region Audit (auditd)
 if [[ $AUDIT -eq 1 ]]; then
     rules_file="/etc/audit/rules.d/99-hardening.rules"
+    auditd_conf="/etc/audit/auditd.conf"
+    audit_log_mb=32       # per file; auditd keeps num_logs (default 5) files
+    audit_log_mb_default=8
+    current_log_mb=$(grep -oP '^\s*max_log_file\s*=\s*\K\d+' "$auditd_conf" 2>/dev/null)
 
     if [[ "$MODE" == "report" ]]; then
         auditd_state=$(systemctl is-active auditd 2>/dev/null || echo "not-installed")
         report_row "Audit" "auditd running" "active" "$auditd_state"
         report_row "Audit" "Hardening rules loaded" "yes" "$([[ -f "$rules_file" ]] && echo yes || echo no)"
+        report_row "Audit" "STIG rule set (modules, mounts, permissions, failed access, time)" "yes" "$(grep -q 'module_chng' "$rules_file" 2>/dev/null && echo yes || echo no)"
+        report_row "Audit" "Log file size (MB)" "$audit_log_mb" "${current_log_mb:-unknown}"
     elif [[ "$MODE" == "restore" ]]; then
+        if [[ -f "$auditd_conf" ]]; then
+            sed -i -E "s/^(\s*max_log_file\s*=\s*).*/\1$audit_log_mb_default/" "$auditd_conf"
+            auditctl --signal reload >/dev/null 2>&1
+            log "Audit" "Log file size" "Reverted to Fedora default ($audit_log_mb_default MB)"
+        fi
         if [[ -f "$rules_file" ]]; then
             rm -f "$rules_file"
             augenrules --load >/dev/null 2>&1
@@ -771,9 +877,40 @@ if [[ $AUDIT -eq 1 ]]; then
 -w /var/run/faillock/ -p wa -k logins
 -a always,exit -F arch=b64 -S execve -C uid!=euid -F euid=0 -k privilege_escalation
 -a always,exit -F arch=b32 -S execve -C uid!=euid -F euid=0 -k privilege_escalation
+# From the RHEL 9 STIG. -i keeps loading the rest if a syscall doesn't exist on this CPU
+# (e.g. open/chmod/chown on ARM).
+-i
+-w /etc/gshadow -p wa -k identity
+-w /etc/security/opasswd -p wa -k identity
+-w /var/log/lastlog -p wa -k logins
+-w /etc/selinux/ -p wa -k MAC-policy
+-w /etc/localtime -p wa -k time-change
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+-a always,exit -F arch=b32 -S adjtimex,settimeofday,clock_settime -k time-change
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k module_chng
+-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -k module_chng
+-a always,exit -F arch=b64 -S mount,umount2 -F auid>=1000 -F auid!=unset -k privileged-mount
+-a always,exit -F arch=b32 -S mount,umount2 -F auid>=1000 -F auid!=unset -k privileged-mount
+-a always,exit -F arch=b64 -S chmod,fchmod,fchmodat -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b32 -S chmod,fchmod,fchmodat -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b64 -S chown,fchown,fchownat,lchown -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b32 -S chown,fchown,fchownat,lchown -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b64 -S setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b32 -S setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr -F auid>=1000 -F auid!=unset -k perm_mod
+-a always,exit -F arch=b64 -S open,creat,truncate,ftruncate,openat,open_by_handle_at -F exit=-EACCES -F auid>=1000 -F auid!=unset -k access
+-a always,exit -F arch=b64 -S open,creat,truncate,ftruncate,openat,open_by_handle_at -F exit=-EPERM -F auid>=1000 -F auid!=unset -k access
+-a always,exit -F arch=b32 -S open,creat,truncate,ftruncate,openat,open_by_handle_at -F exit=-EACCES -F auid>=1000 -F auid!=unset -k access
+-a always,exit -F arch=b32 -S open,creat,truncate,ftruncate,openat,open_by_handle_at -F exit=-EPERM -F auid>=1000 -F auid!=unset -k access
 EOF
         augenrules --load >/dev/null 2>&1
-        log "Audit" "Rules for identity files, sudoers, logins, privileged execve" "Applied"
+        log "Audit" "Rules for identity files, sudoers, logins, privileged execve, plus STIG rules for kernel modules, mounts, permission changes, failed file access, time and SELinux changes" "Applied"
+
+        # Fedora's default is 8 MB x 5 files; the extra rules fill that quickly.
+        if [[ -f "$auditd_conf" ]]; then
+            sed -i -E "s/^(\s*max_log_file\s*=\s*).*/\1$audit_log_mb/" "$auditd_conf"
+            auditctl --signal reload >/dev/null 2>&1
+            log "Audit" "Log file size" "$audit_log_mb MB per file (5 files kept)"
+        fi
     fi
 fi
 #endregion
@@ -786,6 +923,8 @@ if [[ $CREDENTIAL_HARDENING -eq 1 ]]; then
     if [[ "$MODE" == "report" ]]; then
         feature_on=$(authselect current 2>/dev/null | grep -q 'with-faillock' && echo enabled || echo disabled)
         report_row "CredentialHardening" "pam_faillock enabled (authselect feature)" "enabled" "$feature_on"
+        history_on=$(authselect current 2>/dev/null | grep -q 'with-pwhistory' && echo enabled || echo disabled)
+        report_row "CredentialHardening" "Password history (authselect with-pwhistory)" "enabled" "$history_on"
         minlen=$(grep -hoP '^\s*minlen\s*=\s*\K\d+' /etc/security/pwquality.conf "$pwquality_dropin" 2>/dev/null | tail -1)
         report_row "CredentialHardening" "Password minimum length" "14" "${minlen:-8 (default)}"
         minclass=$(grep -hoP '^\s*minclass\s*=\s*\K\d+' /etc/security/pwquality.conf "$pwquality_dropin" 2>/dev/null | tail -1)
@@ -799,8 +938,9 @@ if [[ $CREDENTIAL_HARDENING -eq 1 ]]; then
         report_row "CredentialHardening" "Default guest account" "N/A - Fedora ships no guest account" "N/A - Fedora ships no guest account"
     elif [[ "$MODE" == "restore" ]]; then
         authselect disable-feature with-faillock >/dev/null 2>&1
+        authselect disable-feature with-pwhistory >/dev/null 2>&1
         rm -f "$pwquality_dropin" "$faillock_dropin"
-        log "CredentialHardening" "faillock disabled, pwquality/faillock overrides removed" "Reverted to Fedora stock (no lockout, 8-char minimum password, no complexity requirement)"
+        log "CredentialHardening" "faillock disabled, pwquality/faillock overrides removed" "Reverted to Fedora stock (no lockout, no password history, 8-char minimum password, no complexity requirement)"
     else
         mkdir -p /etc/security/pwquality.conf.d /etc/security/faillock.conf.d
         cat > "$pwquality_dropin" <<'EOF'
@@ -816,7 +956,9 @@ fail_interval = 900
 unlock_time = 900
 EOF
         authselect enable-feature with-faillock >/dev/null 2>&1
-        log "CredentialHardening" "pam_faillock enabled, password minlen=14 with 3 of 4 character classes, 15-minute lockout after 10 attempts" "Done"
+        # pam_pwhistory's default remembers the last 10 passwords (the RHEL 9 STIG asks for 5+).
+        authselect enable-feature with-pwhistory >/dev/null 2>&1
+        log "CredentialHardening" "pam_faillock enabled, password minlen=14 with 3 of 4 character classes, 15-minute lockout after 10 attempts, last 10 passwords can't be reused" "Done"
         nullok_hits=$(grep -rl 'nullok' /etc/pam.d/ 2>/dev/null | wc -l)
         if [[ "$nullok_hits" -gt 0 ]]; then
             log "CredentialHardening" "nullok check" "WARNING: 'nullok' found in $nullok_hits PAM file(s) under /etc/pam.d - review manually, not changed automatically since PAM files are authselect-managed"
@@ -839,6 +981,24 @@ if [[ $ATTACK_SURFACE_EXTRAS -eq 1 ]]; then
         [net.ipv4.conf.all.accept_redirects]=0
         [net.ipv4.conf.all.send_redirects]=0
         [net.ipv4.tcp_syncookies]=1
+        # From the RHEL 9 STIG - the counterpart to the Windows script's source routing and
+        # ICMP redirect settings, applied to "default" (new interfaces) as well as "all".
+        [net.ipv4.conf.default.accept_redirects]=0
+        [net.ipv4.conf.default.send_redirects]=0
+        [net.ipv4.conf.all.secure_redirects]=0
+        [net.ipv4.conf.default.secure_redirects]=0
+        [net.ipv6.conf.all.accept_redirects]=0
+        [net.ipv6.conf.default.accept_redirects]=0
+        [net.ipv4.conf.all.accept_source_route]=0
+        [net.ipv4.conf.default.accept_source_route]=0
+        [net.ipv6.conf.all.accept_source_route]=0
+        [net.ipv6.conf.default.accept_source_route]=0
+        [net.ipv4.icmp_echo_ignore_broadcasts]=1
+        # Kernel attack surface. unprivileged_bpf_disabled=1 and kexec_load_disabled=1 can't
+        # be switched back off until a reboot, even after --restore-defaults.
+        [kernel.unprivileged_bpf_disabled]=1
+        [net.core.bpf_jit_harden]=2
+        [kernel.kexec_load_disabled]=1
         [fs.suid_dumpable]=0
         [fs.protected_hardlinks]=1
         [fs.protected_symlinks]=1
@@ -859,7 +1019,7 @@ if [[ $ATTACK_SURFACE_EXTRAS -eq 1 ]]; then
         rm -f "$limits_file"
         rm -f "$modprobe_file"
         systemctl unmask ctrl-alt-del.target >/dev/null 2>&1
-        log "AttackSurfaceExtras" "sysctl/limits/modprobe overrides removed, ctrl-alt-del unmasked" "Reverted to Fedora defaults"
+        log "AttackSurfaceExtras" "sysctl/limits/modprobe overrides removed, ctrl-alt-del unmasked" "Reverted to Fedora defaults (the sysctl values themselves reset at the next reboot)"
     else
         {
             echo "# Managed by secure-fedora.sh - do not edit by hand"
@@ -1208,8 +1368,10 @@ if [[ $FIREFOX -eq 1 ]]; then
         report_row "Firefox" "DNSOverHTTPS.Enabled" "True" "$(ff_get_value DNSOverHTTPS.Enabled)"
         report_row "Firefox" "DNSOverHTTPS.ExcludedDomains" "$ff_excluded_domains_json" "$(ff_get_value DNSOverHTTPS.ExcludedDomains | tr -d ' ')"
         report_row "Firefox" "WebRTC default address only" "True" "$(ff_get_pref "$ff_webrtc_pref")"
+        report_row "Firefox" "SSLVersionMin" "tls1.2" "$(ff_get_value SSLVersionMin)"
+        report_row "Firefox" "PopupBlocking.Locked" "True" "$(ff_get_value PopupBlocking.Locked)"
     elif [[ "$MODE" == "restore" ]]; then
-        ff_remove_keys "DisableTelemetry,DisableFirefoxStudies,DisablePocket,Cookies,NetworkPrediction,DNSOverHTTPS,UserMessaging"
+        ff_remove_keys "DisableTelemetry,DisableFirefoxStudies,DisablePocket,Cookies,NetworkPrediction,DNSOverHTTPS,UserMessaging,SSLVersionMin,PopupBlocking"
         ff_remove_pref "$ff_webrtc_pref"
         log "Firefox" "Base policy keys removed" "Reverted - Firefox's own defaults apply again"
     else
@@ -1226,12 +1388,14 @@ if [[ $FIREFOX -eq 1 ]]; then
     "ExcludedDomains": $ff_excluded_domains_json
   },
   "UserMessaging": { "WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false },
+  "SSLVersionMin": "tls1.2",
+  "PopupBlocking": { "Default": true, "Locked": true },
   "Preferences": { "$ff_webrtc_pref": { "Value": true, "Status": "locked" } }
 }
 EOF
         ff_merge_policies "$ff_base_json"
         rm -f "$ff_base_json"
-        log "Firefox" "Telemetry/studies/Pocket off, third-party cookies blocked, prediction off, WebRTC local IPs hidden, DoH on" "Applied - DNS-over-HTTPS goes through Cloudflare/Mozilla except ${dns_local_domains[*]}, which keeps using the system resolver"
+        log "Firefox" "Telemetry/studies/Pocket off, third-party cookies blocked, prediction off, WebRTC local IPs hidden, DoH on, TLS 1.2 minimum, pop-up blocker locked on" "Applied - DNS-over-HTTPS goes through Cloudflare/Mozilla except ${dns_local_domains[*]}, which keeps using the system resolver"
     fi
 fi
 #endregion
@@ -1248,8 +1412,9 @@ if [[ $FIREFOX_STRICT -eq 1 ]]; then
         report_row "FirefoxStrict" "DisableSecurityBypass.InvalidCertificate" "True" "$(ff_get_value DisableSecurityBypass.InvalidCertificate)"
         report_row "FirefoxStrict" "DisableSecurityBypass.SafeBrowsing" "True" "$(ff_get_value DisableSecurityBypass.SafeBrowsing)"
         report_row "FirefoxStrict" "HttpsOnlyMode" "force_enabled" "$(ff_get_value HttpsOnlyMode)"
+        report_row "FirefoxStrict" "Permissions.Location.BlockNewRequests" "True" "$(ff_get_value Permissions.Location.BlockNewRequests)"
     elif [[ "$MODE" == "restore" ]]; then
-        ff_remove_keys "EnableTrackingProtection,DisableFirefoxAccounts,PasswordManagerEnabled,OfferToSaveLogins,SearchSuggestEnabled,DisableSecurityBypass,HttpsOnlyMode"
+        ff_remove_keys "EnableTrackingProtection,DisableFirefoxAccounts,PasswordManagerEnabled,OfferToSaveLogins,SearchSuggestEnabled,DisableSecurityBypass,HttpsOnlyMode,Permissions"
         log "FirefoxStrict" "Strict policy keys removed" "Reverted - including HTTPS-Only mode"
     else
         cat > "$ff_strict_json" <<'EOF'
@@ -1260,12 +1425,13 @@ if [[ $FIREFOX_STRICT -eq 1 ]]; then
   "OfferToSaveLogins": false,
   "SearchSuggestEnabled": false,
   "DisableSecurityBypass": { "InvalidCertificate": true, "SafeBrowsing": true },
-  "HttpsOnlyMode": "force_enabled"
+  "HttpsOnlyMode": "force_enabled",
+  "Permissions": { "Location": { "BlockNewRequests": true, "Locked": true } }
 }
 EOF
         ff_merge_policies "$ff_strict_json"
         rm -f "$ff_strict_json"
-        log "FirefoxStrict" "Strict tracking protection, sync/password manager/search-suggest off, cert-bypass blocked, HTTPS-Only forced" "Applied - HTTPS-Only mode WILL break any plain-HTTP intranet/homelab page you browse to"
+        log "FirefoxStrict" "Strict tracking protection, sync/password manager/search-suggest off, cert-bypass blocked, HTTPS-Only forced, location requests blocked" "Applied - HTTPS-Only mode WILL break any plain-HTTP intranet/homelab page you browse to"
     fi
 fi
 #endregion

@@ -118,14 +118,14 @@ Applies reversible security settings in independent categories. Each category ha
 
 | Category | What hardening does |
 |---|---|
-| `--firewall` | Application Firewall, stealth mode and blocked-connection logging on. |
+| `--firewall` | Application Firewall, stealth mode and detailed connection logging on. |
 | `--filevault` | Turns on disk encryption. **Save the recovery key it prints.** Restore decrypts the disk (slow; warns first). |
 | `--gatekeeper` | Makes sure Gatekeeper and download quarantine (the "downloaded from the internet" check) are on. |
 | `--sip` | Reports whether System Integrity Protection is on. It can only be changed from Recovery Mode, so this never changes it. |
 | `--ssh` | Turns Remote Login (SSH) off. With `--keep-ssh`, keeps it on but hardened: no root login, key-only sign-in if you have keys set up (add `--keep-password-auth` to keep passwords). |
-| `--sharing` | Turns off File Sharing, Screen Sharing and Remote Apple Events. |
+| `--sharing` | Turns off File Sharing, Screen Sharing, Printer Sharing and Remote Apple Events. |
 | `--sudo` | Per-terminal sudo sessions, commands run with sudo no longer read your own config files (`HOME` isn't passed through), and every sudo command logged to `/var/log/sudo.log`. |
-| `--lockscreen` | Password required immediately after sleep or screen saver, 10-minute idle lock, automatic login off. |
+| `--lockscreen` | Password required immediately after sleep or screen saver, 10-minute idle lock, automatic login off. The login window asks for your name and password instead of listing accounts, and never shows the password hint. |
 | `--audit` | Checks the built-in audit system is running (report only; doesn't edit its settings). |
 | `--credential-hardening` | Guest account off; passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. Existing passwords keep working until next changed. |
 | `--privacy` | Stops sharing Mac Analytics with Apple and app developers, silences the crash dialog, turns off personalized ads. |
@@ -139,7 +139,7 @@ Applies reversible security settings in independent categories. Each category ha
 | Category | What it does |
 |---|---|
 | `--firewall-strict` | The firewall stops automatically allowing signed apps, so macOS asks before any app accepts incoming connections. AirDrop keeps working. Needs `--firewall` on. |
-| `--edge-strict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). |
+| `--edge-strict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). SmartScreen warnings can't be clicked through, and Basic sign-in is off, so **homelab devices with a Basic sign-in page stop working**. |
 | `--bonjour` | Stops this Mac advertising itself on the local network. **Other devices can no longer find it as an AirPlay receiver or see printers/folders it shares.** Restart to apply. |
 | `--umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including an admin account from `06.Separate-Admin-Mac.py`, can't read files you create.** Restart to apply. |
 | `--encrypted-dns` | Saves and opens a profile that sends DNS lookups encrypted to Quad9 (`nativehome.net` names still use your network's own DNS server). **You finish the install yourself** in System Settings > General > Device Management (macOS doesn't let scripts install profiles). |

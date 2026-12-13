@@ -18,19 +18,26 @@
 
 .PARAMETER All
     Run every hardening (or, with -RestoreDefaults, every default-restore) category below,
-    EXCEPT -PrivacyStrict and -EdgeStrict, which are opt-in only - they can break
-    camera/microphone apps, plain-HTTP intranet pages, or self-signed internal sites.
+    EXCEPT -Vbs, -PrivacyStrict and -EdgeStrict, which are opt-in only - they can block
+    older drivers, or break camera/microphone apps, plain-HTTP intranet pages, or
+    self-signed internal sites.
 
 .PARAMETER Defender
-    Harden: real-time protection, cloud-delivered protection, PUA blocking,
-    Controlled Folder Access, and a baseline set of ASR rules (LSASS rule in audit mode).
+    Harden: real-time protection, behavior monitoring, download/attachment, script,
+    removable-drive and email scanning, cloud-delivered protection (Advanced, High block
+    level, 50-second extended cloud check, "Send safe samples"), PUA blocking, Controlled
+    Folder Access, and 13 ASR rules in block mode (the 8 the DISA Defender Antivirus STIG
+    requires, plus vulnerable signed drivers, WMI persistence, unsigned USB processes,
+    Office communication apps and Adobe Reader child processes). Warns if Tamper
+    Protection is off - that can only be turned on in the Windows Security app.
     Restore: PUA protection off, Controlled Folder Access off, MAPS reporting Basic,
-    sample submission "Send safe samples", and the ASR rules removed (not configured).
+    sample submission "Send safe samples", cloud block level and timeout default,
+    removable-drive and email scanning off, and the ASR rules removed (not configured).
 
 .PARAMETER Firewall
     Harden: Windows Firewall enabled on all 3 profiles, inbound blocked by default, and
-    dropped-packet logging turned on with the log file size raised to 16 MB (from the
-    4 MB default) so it doesn't roll over too quickly.
+    logging of dropped packets and successful connections turned on with the log file
+    size raised to 16 MB (from the 4 MB default), as the DISA Windows Firewall STIG asks.
     Restore: enabled/inbound-block state matches stock Windows 11 already (included for
     completeness); logging reverted to off with the default 4 MB size cap.
 
@@ -40,13 +47,18 @@
     disk unencrypted - the script prints a warning before doing it.
 
 .PARAMETER Smb
-    Harden: disables SMBv1 (client + server), requires SMB signing.
+    Harden: disables SMBv1 (client + server), requires SMB signing, blocks insecure guest
+    (unauthenticated) logons to SMB shares.
     Restore: SMBv1 left disabled (re-enabling a legacy, vulnerable protocol is not offered
     by this script even in restore mode); SMB signing requirement turned back off (stock default).
 
 .PARAMETER NetworkDiscovery
-    Harden: disables LLMNR and NetBIOS-over-TCP/IP on all adapters.
-    Restore: re-enables LLMNR and sets NetBIOS back to "Default" (use DHCP setting).
+    Harden: disables LLMNR and NetBIOS-over-TCP/IP on all adapters; ignores source-routed
+    packets (IPv4 + IPv6), ICMP redirects and NetBIOS name-release requests (after a
+    reboot). Lists any 'netsh interface portproxy' forwarding entries for review, but
+    never removes them (WSL/Docker setups can add them on purpose).
+    Restore: re-enables LLMNR, sets NetBIOS back to "Default" (use DHCP setting), and
+    removes the TCP/IP settings.
 
 .PARAMETER Uac
     Harden: UAC set to Always Notify (secure desktop).
@@ -59,8 +71,11 @@
 
 .PARAMETER Rdp
     Harden: disables inbound RDP entirely, OR with -KeepRdp, leaves RDP enabled but
-    forces Network Level Authentication.
-    Restore: sets RDP back to the Windows default (disabled, NLA required if ever enabled).
+    forces Network Level Authentication, plus DISA STIG session hardening: no saved RDP
+    passwords, no drive redirection, always prompt for a password, secure RPC, High
+    encryption.
+    Restore: sets RDP back to the Windows default (disabled, NLA required if ever enabled)
+    and removes the session hardening policies.
 
 .PARAMETER KeepRdp
     Modifier for -Rdp: keep RDP enabled but require NLA, instead of disabling it. Also
@@ -89,35 +104,63 @@
     Harden: machine locks after 10 minutes of inactivity, a password is required when
     waking from sleep (AC + battery), automatic sign-in (AutoAdminLogon) is turned off if
     it was configured, and autorun/autoplay is disabled for all drive types - matching the
-    Mac/Fedora scripts' --lockscreen.
-    Restore: inactivity limit and password-on-wake policies removed (not configured),
-    autorun/autoplay registry override removed so Windows' own default policy applies.
+    Mac/Fedora scripts' --lockscreen. Also: no camera, slideshow or app notifications on
+    the lock screen, AutoPlay off for phones/cameras, autorun commands off.
+    Restore: inactivity limit, password-on-wake and lock screen policies removed (not
+    configured), autorun/autoplay registry overrides removed so Windows' own defaults apply.
     Automatic sign-in is left disabled - re-enabling passwordless sign-in isn't offered.
 
 .PARAMETER Audit
-    Harden: enables success+failure auditing for logon, account management, and
-    privilege use.
-    Restore: turns that explicit auditing back off (stock non-domain-joined default).
+    Harden: sets 20 audit subcategories to the DISA STIG levels (logon/logoff, account
+    and group management, privilege use, process creation, PnP and removable storage,
+    policy changes, firewall rule changes, system integrity and security state), makes
+    subcategory settings override the older categories, adds the command line to process
+    creation events, and raises event log sizes (Application and System 32 MB,
+    Security 1 GB).
+    Restore: each subcategory set back to its stock Windows 11 (not domain-joined)
+    value, and the override, command-line and log-size policies removed.
 
 .PARAMETER CredentialHardening
     Harden: NTLM restricted to NTLMv2-only (refuses LM/NTLMv1), anonymous SAM/share
     enumeration blocked, Windows Script Host disabled (blocks .vbs/.js execution), Guest
     account disabled, and local password/lockout policy raised (14-char minimum, password
     complexity required - 3 of 4 character types - and a 15-minute lockout after 10 bad
-    attempts; the same baseline as the Mac/Fedora scripts).
+    attempts; the same baseline as the Mac/Fedora scripts). Also from the DISA STIG:
+    WDigest off (no plain-text passwords in memory), no LM hashes, NTLMv2 session security
+    with 128-bit encryption, remote SAM queries limited to Administrators, admin accounts
+    not listed at the UAC prompt (with a separate admin account you type its user name
+    too), no automatic sign-in after Windows Update restarts, Windows Hello PIN at least 6
+    digits (at the next PIN change), and enhanced anti-spoofing for Windows Hello face.
     Restore: NTLM compatibility level un-set (falls back to the OS default behavior),
     anonymous-enumeration restriction relaxed to its default, Windows Script Host
     re-enabled, Guest account left disabled (that's the Windows default too), and
-    password/lockout policy reset to the stock no-minimum/no-complexity/no-lockout values.
+    password/lockout policy reset to the stock no-minimum/no-complexity/no-lockout values,
+    and the STIG settings above removed or set back to their Windows defaults.
 
 .PARAMETER AttackSurfaceExtras
     Harden: Defender Network Protection enabled (blocks outbound connections to known
     malicious domains/IPs), the legacy PowerShell 2.0 engine removed, PowerShell script
     block/module logging and transcription turned on, mDNS disabled, and Remote
-    Assistance disabled.
+    Assistance disabled. Also from the DISA STIG: SEHOP on (after a reboot), DEP, heap
+    termination and shell protocol protected mode kept on for Explorer, installers can't
+    always run elevated, SmartScreen for Explorer set to warn and block, no printing or
+    print-driver downloads over HTTP, web publishing wizards off, encrypted files not
+    indexed, WinRM limited to encrypted Kerberos/NTLM, and IIS, SNMP, Simple TCP/IP,
+    Telnet and TFTP removed if installed.
     Restore: Network Protection off, PowerShell 2.0 engine reinstalled, PowerShell
     logging policies removed (unconfigured), mDNS and Remote Assistance back to their
-    Windows defaults (both enabled).
+    Windows defaults (both enabled), and the STIG policies removed. Removed legacy
+    features aren't reinstalled (none are installed by default).
+
+.PARAMETER Vbs
+    NOT included in -All - opt in explicitly, because memory integrity can stop older
+    drivers (and some older VM or anti-cheat software) from loading. Skipped if the PC
+    doesn't report hypervisor and Secure Boot support. Harden: turns on
+    virtualization-based security, memory integrity (HVCI), and on Enterprise/Education
+    Credential Guard (Pro doesn't have it). Uses the "no UEFI lock" options so they can be
+    reverted; the STIG asks for Credential Guard with UEFI lock. Needs a reboot.
+    Restore: the policies removed - a reboot then puts back whatever was set in
+    Windows Security > Device security.
 
 .PARAMETER Privacy
     Harden: diagnostic data level lowered to Required/Basic, advertising ID disabled
@@ -149,15 +192,20 @@
     personalization reporting off, feedback prompts off, Do Not Track header sent,
     metrics/diagnostic reporting off, Enhance Security Mode set to Balanced, and startup
     boost (background prelaunch) off, and WebRTC limited to the public interface (sites
-    can't see your local or VPN-internal IP address). None of these should meaningfully change your
-    day-to-day browsing.
+    can't see your local or VPN-internal IP address). Also from the DISA Edge STIG:
+    downloads SmartScreen marks dangerous blocked, typosquatting warnings on, sites can't
+    check for saved payment methods, no background running after Edge is closed,
+    pop-ups blocked, and TLS 1.2 minimum. None of these should meaningfully change your day-to-day browsing.
     Restore: all of the above policies removed (unconfigured), Edge's own defaults apply.
 
 .PARAMETER EdgeStrict
     NOT included in -All - opt in explicitly. Harden: escalates tracking prevention to
     Strict and Enhance Security Mode to Strict, disables Edge sign-in and account sync, disables the
     built-in password manager, disables search-suggest-while-typing, blocks bypassing
-    SSL certificate warnings, and forces HTTPS-Only mode. Two of these are worth knowing
+    SSL certificate warnings, and forces HTTPS-Only mode. Also from the DISA Edge STIG:
+    SmartScreen warnings can't be bypassed, HTTP Basic/Digest sign-in off, sites can't ask
+    for location, USB or Bluetooth devices, and address autofill off - homelab devices
+    with a Basic sign-in page (routers, switches, printers) stop working. Two more are worth knowing
     about given your homelab: HTTPS-Only mode will break any plain-HTTP intranet page you
     browse to (including your own PKI CDP/AIA base URL at
     http://pki.nativehome.net/pki/), and blocking cert-warning bypass will block access
@@ -256,6 +304,7 @@ param(
     [switch]$Audit,
     [switch]$CredentialHardening,
     [switch]$AttackSurfaceExtras,
+    [switch]$Vbs,
     [switch]$Privacy,
     [switch]$PrivacyStrict,
     [switch]$Edge,
@@ -293,7 +342,7 @@ if ($All) {
     $WindowsUpdate = $StoreApps = $WingetUpdate = $true
 }
 
-if (-not ($Defender -or $Firewall -or $BitLocker -or $Smb -or $NetworkDiscovery -or $Uac -or $Services -or $Rdp -or $Ssh -or $Lockscreen -or $Audit -or $CredentialHardening -or $AttackSurfaceExtras -or $Privacy -or $PrivacyStrict -or $Edge -or $EdgeStrict -or $Sysmon -or $WindowsUpdate -or $StoreApps -or $WingetUpdate)) {
+if (-not ($Defender -or $Firewall -or $BitLocker -or $Smb -or $NetworkDiscovery -or $Uac -or $Services -or $Rdp -or $Ssh -or $Lockscreen -or $Audit -or $CredentialHardening -or $AttackSurfaceExtras -or $Vbs -or $Privacy -or $PrivacyStrict -or $Edge -or $EdgeStrict -or $Sysmon -or $WindowsUpdate -or $StoreApps -or $WingetUpdate)) {
     Write-Host "No categories selected. Use -All or specific switches. Run with -? for help." -ForegroundColor Yellow
     exit 0
 }
@@ -320,6 +369,39 @@ function Add-ReportRow($Category, $Setting, $Expected, $Found) {
     })
 }
 
+# Data-driven registry settings, used by most categories' DISA STIG items. Each entry:
+#   Path, Name, Value (the hardened value), Label, optional Type (default DWord), optional
+#   Stig (rule ID, shown in the report), and Default: the value -RestoreDefaults puts back,
+#   or leave it out to remove the value (unconfigured - Windows' own default applies).
+# Handles all three modes; in Harden/Restore mode it logs one summary line.
+function Invoke-RegistrySettings($Category, $Summary, $Settings) {
+    foreach ($s in $Settings) {
+        $type  = if ($s.Type) { $s.Type } else { 'DWord' }
+        $label = if ($s.Stig) { "$($s.Label) [$($s.Stig)]" } else { $s.Label }
+        if ($mode -eq 'Report') {
+            $val = (Get-ItemProperty -Path $s.Path -Name $s.Name -ErrorAction SilentlyContinue).($s.Name)
+            $found = if ($null -ne $val) { $val }
+                     elseif ($s.ContainsKey('Default')) { "Not set (default $($s.Default))" }
+                     else { 'Not configured' }
+            Add-ReportRow $Category $label $s.Value $found
+        }
+        elseif ($mode -eq 'RestoreDefaults') {
+            if ($s.ContainsKey('Default')) {
+                if (-not (Test-Path $s.Path)) { New-Item -Path $s.Path -Force | Out-Null }
+                Set-ItemProperty -Path $s.Path -Name $s.Name -Value $s.Default -Type $type
+            } elseif (Test-Path $s.Path) {
+                Remove-ItemProperty -Path $s.Path -Name $s.Name -ErrorAction SilentlyContinue
+            }
+        }
+        else {
+            if (-not (Test-Path $s.Path)) { New-Item -Path $s.Path -Force | Out-Null }
+            Set-ItemProperty -Path $s.Path -Name $s.Name -Value $s.Value -Type $type
+        }
+    }
+    if ($mode -eq 'RestoreDefaults') { Log $Category $Summary "Reverted to Windows defaults" }
+    elseif ($mode -ne 'Report') { Log $Category $Summary "Applied" }
+}
+
 #endregion
 
 #region Defender
@@ -331,32 +413,55 @@ if ($Defender) {
     $puaMap   = @{0="Disabled"; 1="Enabled"; 2="AuditMode"}
     $cfaMap   = @{0="Disabled"; 1="Enabled"; 2="AuditMode"; 3="BlockDiskModificationOnly"}
     $asrMap   = @{0="Disabled"; 1="Enabled"; 2="AuditMode"; 6="Warn"}
-    $asrNames = @{
-        "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2" = "ASR: Block credential theft from LSASS"
-        "d4f940ab-401b-4efc-aadc-ad5f3c50688a" = "ASR: Block Office child processes"
-        "5beb7efe-fd9a-4556-801d-275e5ffc04cc" = "ASR: Block obfuscated scripts"
-        "3b576869-a4ec-4529-8536-b80a7769e899" = "ASR: Block Office creating executables"
-    }
+    $cloudMap = @{0="Default"; 1="Moderate"; 2="High"; 4="HighPlus"; 6="ZeroTolerance"}
+
+    # One table drives harden, report and restore. The first eight are the rules the DISA
+    # Microsoft Defender Antivirus STIG requires in Block mode; the rest are Microsoft's
+    # "standard protection" rules plus low-noise extras that don't get in the way of
+    # development work. Left out on purpose: "Block executables unless they meet a
+    # prevalence/age criteria" and "Block process creations from PSExec/WMI" (both break
+    # legitimate dev and admin tools).
+    $asrRules = @(
+        @{ Id = "be9ba2d9-53ea-4cdc-84e5-9b1eeee46550"; Name = "ASR: Block executable content from email/webmail" }
+        @{ Id = "d4f940ab-401b-4efc-aadc-ad5f3c50688a"; Name = "ASR: Block Office child processes" }
+        @{ Id = "3b576869-a4ec-4529-8536-b80a7769e899"; Name = "ASR: Block Office creating executables" }
+        @{ Id = "75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84"; Name = "ASR: Block Office injecting into other processes" }
+        @{ Id = "d3e037e1-3eb8-44c8-a917-57927947596d"; Name = "ASR: Block JS/VBS launching downloaded executables" }
+        @{ Id = "5beb7efe-fd9a-4556-801d-275e5ffc04cc"; Name = "ASR: Block obfuscated scripts" }
+        @{ Id = "92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b"; Name = "ASR: Block Win32 API calls from Office macros" }
+        @{ Id = "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2"; Name = "ASR: Block credential theft from LSASS" }
+        @{ Id = "56a863a9-875e-4185-98a7-b882c64b5ce5"; Name = "ASR: Block abuse of vulnerable signed drivers" }
+        @{ Id = "e6db77e5-3df2-4cf1-b95a-636979351e5b"; Name = "ASR: Block persistence through WMI event subscription" }
+        @{ Id = "b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4"; Name = "ASR: Block untrusted/unsigned processes from USB" }
+        @{ Id = "26190899-1602-49e8-8b27-eb1d0a1ce869"; Name = "ASR: Block Office communication apps' child processes" }
+        @{ Id = "7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c"; Name = "ASR: Block Adobe Reader child processes" }
+    )
 
     if ($mode -eq "Report") {
         Add-ReportRow "Defender" "Real-time protection" "Enabled" $(if ($prefs.DisableRealtimeMonitoring) {"Disabled"} else {"Enabled"})
+        Add-ReportRow "Defender" "Behavior monitoring" "Enabled" $(if ($prefs.DisableBehaviorMonitoring) {"Disabled"} else {"Enabled"})
+        Add-ReportRow "Defender" "Scan downloads and attachments (IOAV)" "Enabled" $(if ($prefs.DisableIOAVProtection) {"Disabled"} else {"Enabled"})
+        Add-ReportRow "Defender" "Script scanning" "Enabled" $(if ($prefs.DisableScriptScanning) {"Disabled"} else {"Enabled"})
+        Add-ReportRow "Defender" "Removable drive scanning (full scans)" "Enabled" $(if ($prefs.DisableRemovableDriveScanning) {"Disabled"} else {"Enabled"})
+        Add-ReportRow "Defender" "Email scanning" "Enabled" $(if ($prefs.DisableEmailScanning) {"Disabled"} else {"Enabled"})
         Add-ReportRow "Defender" "Cloud-delivered protection (MAPS)" "Advanced" $mapsMap[[int]$prefs.MAPSReporting]
-        Add-ReportRow "Defender" "Sample submission" "SendAllSamples" $sampMap[[int]$prefs.SubmitSamplesConsent]
+        Add-ReportRow "Defender" "Cloud block level" "High" $cloudMap[[int]$prefs.CloudBlockLevel]
+        Add-ReportRow "Defender" "Cloud extended timeout (seconds)" "50" $prefs.CloudExtendedTimeout
+        Add-ReportRow "Defender" "Sample submission" "SendSafeSamples" $sampMap[[int]$prefs.SubmitSamplesConsent]
         Add-ReportRow "Defender" "PUA protection" "Enabled" $puaMap[[int]$prefs.PUAProtection]
         Add-ReportRow "Defender" "Controlled Folder Access" "Enabled" $cfaMap[[int]$prefs.EnableControlledFolderAccess]
 
-        $asrExpected = @{
-            "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2" = "AuditMode"
-            "d4f940ab-401b-4efc-aadc-ad5f3c50688a" = "Enabled"
-            "5beb7efe-fd9a-4556-801d-275e5ffc04cc" = "Enabled"
-            "3b576869-a4ec-4529-8536-b80a7769e899" = "Enabled"
-        }
+        # Tamper Protection can only be turned on in the Windows Security app (or by an MDM),
+        # never by script - so it's report-only here.
+        $tamper = (Get-MpComputerStatus -ErrorAction SilentlyContinue).IsTamperProtected
+        Add-ReportRow "Defender" "Tamper Protection (set in Windows Security)" "True" $(if ($null -eq $tamper) {"Unknown"} else {$tamper})
+
         $asrIdsFound = @($prefs.AttackSurfaceReductionRules_Ids)
         $asrActionsFound = @($prefs.AttackSurfaceReductionRules_Actions)
-        foreach ($id in $asrExpected.Keys) {
-            $idx = [array]::IndexOf($asrIdsFound, $id)
+        foreach ($rule in $asrRules) {
+            $idx = [array]::IndexOf($asrIdsFound, $rule.Id)
             $found = if ($idx -ge 0) { $asrMap[[int]$asrActionsFound[$idx]] } else { "NotConfigured" }
-            Add-ReportRow "Defender" $asrNames[$id] $asrExpected[$id] $found
+            Add-ReportRow "Defender" $rule.Name "Enabled" $found
         }
     }
     elseif ($mode -eq "RestoreDefaults") {
@@ -364,22 +469,23 @@ if ($Defender) {
         Set-MpPreference -EnableControlledFolderAccess Disabled
         Set-MpPreference -MAPSReporting Basic
         Set-MpPreference -SubmitSamplesConsent SendSafeSamples
-        $asrIds = @(
-            "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2",
-            "d4f940ab-401b-4efc-aadc-ad5f3c50688a",
-            "5beb7efe-fd9a-4556-801d-275e5ffc04cc",
-            "3b576869-a4ec-4529-8536-b80a7769e899"
-        )
-        Remove-MpPreference -AttackSurfaceReductionRules_Ids $asrIds -ErrorAction SilentlyContinue
-        Log "Defender" "PUA protection, Controlled Folder Access, MAPS/sample reporting, ASR rules" "Reverted to Windows defaults (real-time protection left ON - never disable it)"
+        Set-MpPreference -CloudBlockLevel Default -CloudExtendedTimeout 0
+        Set-MpPreference -DisableRemovableDriveScanning $true -DisableEmailScanning $true
+        Remove-MpPreference -AttackSurfaceReductionRules_Ids ($asrRules | ForEach-Object { $_.Id }) -ErrorAction SilentlyContinue
+        Log "Defender" "PUA, Controlled Folder Access, cloud/sample settings, scan options, ASR rules" "Reverted to Windows defaults (real-time, behavior and script scanning left ON - never disable them)"
     }
     else {
-        Set-MpPreference -DisableRealtimeMonitoring $false
-        Log "Defender" "Real-time protection" "Enabled"
+        Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false
+        Log "Defender" "Real-time, behavior monitoring, download and script scanning" "Enabled"
 
-        Set-MpPreference -MAPSReporting Advanced
-        Set-MpPreference -SubmitSamplesConsent SendAllSamples
-        Log "Defender" "Cloud-delivered protection" "Enabled (advanced)"
+        Set-MpPreference -DisableRemovableDriveScanning $false -DisableEmailScanning $false
+        Log "Defender" "Removable drive and email scanning" "Enabled"
+
+        # SendSafeSamples is what the Defender STIG asks for: documents that might hold
+        # personal data are prompted for, instead of being uploaded automatically.
+        Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples
+        Set-MpPreference -CloudBlockLevel High -CloudExtendedTimeout 50
+        Log "Defender" "Cloud-delivered protection" "Advanced, High block level, 50s extended check, safe samples only"
 
         Set-MpPreference -PUAProtection Enabled
         Log "Defender" "Potentially Unwanted App blocking" "Enabled"
@@ -387,16 +493,15 @@ if ($Defender) {
         Set-MpPreference -EnableControlledFolderAccess Enabled
         Log "Defender" "Controlled Folder Access (ransomware protection)" "Enabled"
 
-        $asrRules = @{
-            "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2" = "AuditMode" # Block credential stealing from LSASS - audit first
-            "d4f940ab-401b-4efc-aadc-ad5f3c50688a" = "Enabled"   # Block Office apps from creating child processes
-            "5beb7efe-fd9a-4556-801d-275e5ffc04cc" = "Enabled"   # Block execution of potentially obfuscated scripts
-            "3b576869-a4ec-4529-8536-b80a7769e899" = "Enabled"   # Block Office apps from creating executable content
+        foreach ($rule in $asrRules) {
+            Add-MpPreference -AttackSurfaceReductionRules_Ids $rule.Id -AttackSurfaceReductionRules_Actions Enabled
         }
-        foreach ($rule in $asrRules.GetEnumerator()) {
-            Add-MpPreference -AttackSurfaceReductionRules_Ids $rule.Key -AttackSurfaceReductionRules_Actions $rule.Value
+        Log "Defender" "$($asrRules.Count) ASR rules" "Enabled (block mode) - blocks are logged under Microsoft-Windows-Windows Defender/Operational, event 1121"
+
+        $tamper = (Get-MpComputerStatus -ErrorAction SilentlyContinue).IsTamperProtected
+        if ($tamper -eq $false) {
+            Log "Defender" "Tamper Protection" "OFF - turn it on in Windows Security > Virus & threat protection settings (scripts can't)"
         }
-        Log "Defender" "Baseline ASR rules" "Applied (LSASS rule set to audit mode - review before enforcing)"
     }
 }
 #endregion
@@ -410,7 +515,10 @@ if ($Firewall) {
         foreach ($p in Get-NetFirewallProfile) {
             Add-ReportRow "Firewall" "$($p.Name) profile enabled" "True" $p.Enabled
             Add-ReportRow "Firewall" "$($p.Name) profile default inbound action" "Block" $p.DefaultInboundAction
+            # NotConfigured means "use the Windows default", which for outbound is Allow.
+            Add-ReportRow "Firewall" "$($p.Name) profile default outbound action" "Allow" $(if ("$($p.DefaultOutboundAction)" -eq 'NotConfigured') {'Allow'} else {$p.DefaultOutboundAction})
             Add-ReportRow "Firewall" "$($p.Name) profile log dropped packets" "True" $p.LogBlocked
+            Add-ReportRow "Firewall" "$($p.Name) profile log successful connections" "True" $p.LogAllowed
             Add-ReportRow "Firewall" "$($p.Name) profile log max size (KB)" "$fwLogMaxKb" $p.LogMaxSizeKilobytes
         }
     }
@@ -418,15 +526,18 @@ if ($Firewall) {
         Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow
         Log "Firewall" "All profiles" "Reverted to Windows defaults (enabled, inbound blocked)"
 
-        Set-NetFirewallProfile -Profile Domain,Public,Private -LogBlocked False -LogMaxSizeKilobytes 4096
-        Log "Firewall" "Logging" "Reverted to Windows defaults (dropped-packet logging off, 4096 KB max size)"
+        Set-NetFirewallProfile -Profile Domain,Public,Private -LogBlocked False -LogAllowed False -LogMaxSizeKilobytes 4096
+        Log "Firewall" "Logging" "Reverted to Windows defaults (logging off, 4096 KB max size)"
     }
     else {
         Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow
         Log "Firewall" "All profiles enabled, inbound blocked by default" "Done"
 
-        Set-NetFirewallProfile -Profile Domain,Public,Private -LogBlocked True -LogFileName $fwLogPath -LogMaxSizeKilobytes $fwLogMaxKb
-        Log "Firewall" "Logging (dropped packets, $fwLogMaxKb KB max)" "Enabled at $fwLogPath"
+        # The Windows Firewall STIG asks for both dropped packets and successful connections,
+        # with at least a 16 MB log. Successful connections fill the log quickly; when it's
+        # full Windows renames it to pfirewall.log.old and starts a new one.
+        Set-NetFirewallProfile -Profile Domain,Public,Private -LogBlocked True -LogAllowed True -LogFileName $fwLogPath -LogMaxSizeKilobytes $fwLogMaxKb
+        Log "Firewall" "Logging (dropped packets + successful connections, $fwLogMaxKb KB max)" "Enabled at $fwLogPath"
     }
 }
 #endregion
@@ -492,6 +603,10 @@ if ($Smb) {
         Set-SmbClientConfiguration -RequireSecuritySignature $true -Force
         Log "SMB" "SMB signing required" "Done"
     }
+
+    Invoke-RegistrySettings "SMB" "Insecure guest SMB logons blocked" @(
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\LanmanWorkstation"; Name = "AllowInsecureGuestAuth"; Value = 0; Label = "Insecure guest logons to SMB shares"; Stig = "WN11-CC-000040" }
+    )
 }
 #endregion
 
@@ -531,6 +646,26 @@ if ($NetworkDiscovery) {
             $_ | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = 2 } | Out-Null
         }
         Log "Network" "NetBIOS over TCP/IP disabled on all adapters" "Done"
+    }
+
+    # TCP/IP stack hardening. Takes effect after a reboot.
+    $tcpip4Key = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"
+    $tcpip6Key = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters"
+    Invoke-RegistrySettings "Network" "Source routing, ICMP redirects, NetBIOS name release (after reboot)" @(
+        @{ Path = $tcpip6Key; Name = "DisableIPSourceRouting"; Value = 2; Label = "IPv6 source routing (2 = ignore all)"; Stig = "WN11-CC-000020" }
+        @{ Path = $tcpip4Key; Name = "DisableIPSourceRouting"; Value = 2; Label = "IPv4 source routing (2 = ignore all)"; Stig = "WN11-CC-000025" }
+        @{ Path = $tcpip4Key; Name = "EnableICMPRedirect"; Value = 0; Label = "ICMP redirects can override OSPF routes"; Stig = "WN11-CC-000030" }
+        @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Services\Netbt\Parameters"; Name = "NoNameReleaseOnDemand"; Value = 1; Label = "Ignore NetBIOS name release requests"; Stig = "WN11-CC-000035" }
+    )
+
+    # Port forwarding set up with 'netsh interface portproxy' can expose internal services and
+    # is a known way to hide traffic (WN11-00-000395). WSL and Docker setups sometimes add
+    # these on purpose, so this only reports them - it never deletes any.
+    $portProxy = @(netsh interface portproxy show all 2>$null | Where-Object { $_ -match '^\s*\S+\s+\d+\s+\S+\s+\d+\s*$' })
+    if ($mode -eq "Report") {
+        Add-ReportRow "Network" "portproxy forwarding entries [WN11-00-000395]" "0" $portProxy.Count
+    } elseif ($mode -eq "Harden" -and $portProxy.Count -gt 0) {
+        Log "Network" "portproxy forwarding entries" "$($portProxy.Count) found - review with 'netsh interface portproxy show all' and remove any you don't recognise"
     }
 }
 #endregion
@@ -612,6 +747,18 @@ if ($Rdp) {
         Set-ItemProperty -Path $rdpKey -Name fDenyTSConnections -Value 1 -Type DWord
         Disable-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue
         Log "RDP" "Inbound RDP disabled" "Done"
+    }
+
+    # Session hardening for when RDP stays on. Restore always removes these.
+    if ($KeepRdp -or $mode -eq "RestoreDefaults") {
+        $tsPolKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
+        Invoke-RegistrySettings "RDP" "Session hardening (no saved passwords or drive redirection, always prompt, encrypted)" @(
+            @{ Path = $tsPolKey; Name = "DisablePasswordSaving"; Value = 1; Label = "Don't allow saved RDP passwords"; Stig = "WN11-CC-000270" }
+            @{ Path = $tsPolKey; Name = "fDisableCdm"; Value = 1; Label = "Block drive redirection"; Stig = "WN11-CC-000275" }
+            @{ Path = $tsPolKey; Name = "fPromptForPassword"; Value = 1; Label = "Always prompt for password on connect"; Stig = "WN11-CC-000280" }
+            @{ Path = $tsPolKey; Name = "fEncryptRPCTraffic"; Value = 1; Label = "Require secure RPC"; Stig = "WN11-CC-000285" }
+            @{ Path = $tsPolKey; Name = "MinEncryptionLevel"; Value = 3; Label = "Encryption level (3 = High)"; Stig = "WN11-CC-000290" }
+        )
     }
 }
 #endregion
@@ -774,36 +921,81 @@ if ($Lockscreen) {
         Set-ItemProperty -Path $autorunKey -Name NoDriveTypeAutoRun -Value 255 -Type DWord
         Log "Lockscreen" "Autorun/Autoplay for all drive types" "Disabled"
     }
+
+    Invoke-RegistrySettings "Lockscreen" "Lock screen camera/slideshow/notifications off, AutoPlay off for phones/cameras, autorun commands off" @(
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization"; Name = "NoLockScreenCamera"; Value = 1; Label = "Camera on the lock screen off"; Stig = "WN11-CC-000005" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization"; Name = "NoLockScreenSlideshow"; Value = 1; Label = "Lock screen slideshow off"; Stig = "WN11-CC-000010" }
+        # The STIG's rule (WN11-UC-000015) is a per-user setting; this is the machine-wide
+        # policy, so it covers every account, including a separate admin account.
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name = "DisableLockScreenAppNotifications"; Value = 1; Label = "App notifications on the lock screen off" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name = "NoAutoplayfornonVolume"; Value = 1; Label = "AutoPlay off for non-volume devices (phones, cameras)"; Stig = "WN11-CC-000180" }
+        @{ Path = $autorunKey; Name = "NoAutorun"; Value = 1; Label = "Autorun commands (autorun.inf) off"; Stig = "WN11-CC-000185" }
+    )
 }
 #endregion
 
 #region Audit policy
 if ($Audit) {
+    # Want = what hardening sets (the DISA STIG level, or stricter for the original seven);
+    # Default = stock Windows 11 (not domain-joined), which -RestoreDefaults puts back.
+    # Values are written exactly as 'auditpol /get /r' prints them.
+    $sf = "Success and Failure"; $su = "Success"; $fa = "Failure"; $no = "No Auditing"
     $subcats = @(
-        "Logon", "Logoff", "Account Lockout",
-        "User Account Management", "Security Group Management",
-        "Sensitive Privilege Use", "Credential Validation"
+        @{ Name = "Credential Validation";            Want = $sf; Default = $no }
+        @{ Name = "Security Group Management";        Want = $sf; Default = $su }
+        @{ Name = "User Account Management";          Want = $sf; Default = $su }
+        @{ Name = "Process Creation";                 Want = $su; Default = $no }
+        @{ Name = "Plug and Play Events";             Want = $su; Default = $no }
+        @{ Name = "Account Lockout";                  Want = $sf; Default = $su }
+        @{ Name = "Group Membership";                 Want = $su; Default = $no }
+        @{ Name = "Logoff";                           Want = $sf; Default = $su }
+        @{ Name = "Logon";                            Want = $sf; Default = $sf }
+        @{ Name = "Other Logon/Logoff Events";        Want = $sf; Default = $no }
+        @{ Name = "Special Logon";                    Want = $su; Default = $su }
+        @{ Name = "Removable Storage";                Want = $sf; Default = $no }
+        @{ Name = "Audit Policy Change";              Want = $sf; Default = $su }
+        @{ Name = "Authentication Policy Change";     Want = $su; Default = $su }
+        @{ Name = "Authorization Policy Change";      Want = $su; Default = $no }
+        @{ Name = "MPSSVC Rule-Level Policy Change";  Want = $sf; Default = $no }
+        @{ Name = "Sensitive Privilege Use";          Want = $sf; Default = $no }
+        @{ Name = "Security State Change";            Want = $su; Default = $su }
+        @{ Name = "Security System Extension";        Want = $su; Default = $no }
+        @{ Name = "System Integrity";                 Want = $sf; Default = $sf }
     )
+
+    function Set-AuditSubcategory($Name, $Setting) {
+        $success = if ($Setting -match 'Success') { 'enable' } else { 'disable' }
+        $failure = if ($Setting -match 'Failure') { 'enable' } else { 'disable' }
+        auditpol /set /subcategory:"$Name" /success:$success /failure:$failure | Out-Null
+    }
 
     if ($mode -eq "Report") {
         foreach ($s in $subcats) {
-            $csv = auditpol /get /subcategory:"$s" /r | ConvertFrom-Csv
+            $csv = auditpol /get /subcategory:"$($s.Name)" /r | ConvertFrom-Csv
             $found = if ($csv) { $csv[0].'Inclusion Setting' } else { "Unknown" }
-            Add-ReportRow "Audit" "$s" "Success and Failure" $found
+            Add-ReportRow "Audit" $s.Name $s.Want $found
         }
     }
     elseif ($mode -eq "RestoreDefaults") {
-        foreach ($s in $subcats) {
-            auditpol /set /subcategory:"$s" /success:disable /failure:disable | Out-Null
-        }
-        Log "Audit" "Local audit policy" "Reverted to Windows default (explicit auditing turned off)"
+        foreach ($s in $subcats) { Set-AuditSubcategory $s.Name $s.Default }
+        Log "Audit" "Local audit policy ($($subcats.Count) subcategories)" "Reverted to Windows defaults"
     }
     else {
-        foreach ($s in $subcats) {
-            auditpol /set /subcategory:"$s" /success:enable /failure:enable | Out-Null
-        }
-        Log "Audit" "Local audit policy (logon, account mgmt, privilege use)" "Enabled success+failure"
+        foreach ($s in $subcats) { Set-AuditSubcategory $s.Name $s.Want }
+        Log "Audit" "Local audit policy ($($subcats.Count) subcategories)" "Enabled at DISA STIG levels"
     }
+
+    # Subcategory settings only take effect when this is on (otherwise the older top-level
+    # categories win), the command line is what makes Process Creation events useful, and the
+    # STIG's log sizes keep enough history: the Security log fills fast with these subcategories.
+    $evtPolKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\EventLog"
+    Invoke-RegistrySettings "Audit" "Subcategory override, command line in process events, event log sizes" @(
+        @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Control\Lsa"; Name = "SCENoApplyLegacyAuditPolicy"; Value = 1; Label = "Audit subcategories override categories"; Stig = "WN11-SO-000030" }
+        @{ Path = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit"; Name = "ProcessCreationIncludeCmdLine_Enabled"; Value = 1; Label = "Command line in process creation events"; Stig = "WN11-CC-000066" }
+        @{ Path = "$evtPolKey\Application"; Name = "MaxSize"; Value = 32768; Label = "Application log max size (KB)"; Stig = "WN11-AU-000500" }
+        @{ Path = "$evtPolKey\Security"; Name = "MaxSize"; Value = 1024000; Label = "Security log max size (KB)"; Stig = "WN11-AU-000505" }
+        @{ Path = "$evtPolKey\System"; Name = "MaxSize"; Value = 32768; Label = "System log max size (KB)"; Stig = "WN11-AU-000510" }
+    )
 }
 #endregion
 
@@ -897,6 +1089,25 @@ if ($CredentialHardening) {
         Set-PasswordComplexity 1
         Log "CredentialHardening" "Password/lockout policy" "Minimum length 14, complexity required, 15-minute lockout after 10 bad attempts (checked at next password change)"
     }
+
+    $msvKey = "$lsaKey\MSV1_0"
+    $sysPolKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+    Invoke-RegistrySettings "CredentialHardening" "WDigest off, no LM hashes, 128-bit NTLMv2 sessions, remote SAM queries admin-only, Hello PIN 6+, no auto sign-in after updates" @(
+        @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest"; Name = "UseLogonCredential"; Value = 0; Label = "WDigest keeps plain-text passwords in memory"; Stig = "WN11-CC-000038" }
+        @{ Path = $lsaKey; Name = "NoLMHash"; Value = 1; Default = 1; Label = "Don't store LAN Manager hashes"; Stig = "WN11-SO-000195" }
+        # 537395200 = require NTLMv2 session security + 128-bit encryption; Windows' default
+        # (536870912) requires 128-bit only.
+        @{ Path = $msvKey; Name = "NTLMMinClientSec"; Value = 537395200; Default = 536870912; Label = "NTLM minimum client session security"; Stig = "WN11-SO-000215" }
+        @{ Path = $msvKey; Name = "NTLMMinServerSec"; Value = 537395200; Default = 536870912; Label = "NTLM minimum server session security"; Stig = "WN11-SO-000220" }
+        @{ Path = $lsaKey; Name = "RestrictRemoteSAM"; Value = "O:BAG:BAD:(A;;RC;;;BA)"; Type = "String"; Label = "Remote SAM queries limited to Administrators"; Stig = "WN11-SO-000167" }
+        # With a separate admin account (06.Separate-Admin-Windows.ps1) this means typing the
+        # admin account's user name as well as its password at the UAC prompt.
+        @{ Path = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\CredUI"; Name = "EnumerateAdministrators"; Value = 0; Label = "Don't list admin accounts at elevation"; Stig = "WN11-CC-000200" }
+        @{ Path = $sysPolKey; Name = "DisableAutomaticRestartSignOn"; Value = 1; Label = "No automatic sign-in after a Windows Update restart"; Stig = "WN11-CC-000325" }
+        # Applies the next time a PIN is set or changed.
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork\PINComplexity"; Name = "MinimumPINLength"; Value = 6; Label = "Windows Hello PIN minimum length"; Stig = "WN11-CC-000260" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Biometrics\FacialFeatures"; Name = "EnhancedAntiSpoofing"; Value = 1; Label = "Enhanced anti-spoofing for Windows Hello face"; Stig = "WN11-CC-000195" }
+    )
 }
 #endregion
 
@@ -999,6 +1210,113 @@ if ($AttackSurfaceExtras) {
 
         Set-ItemProperty -Path $raKey -Name fAllowToGetHelp -Value 0 -Type DWord
         Log "AttackSurfaceExtras" "Remote Assistance" "Disabled"
+    }
+
+    $explorerPolKey  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer"
+    $explorerCvKey   = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+    $installerKey    = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+    $printersKey     = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers"
+    $winrmClientKey  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Client"
+    $winrmServiceKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service"
+
+    Invoke-RegistrySettings "AttackSurfaceExtras" "Exploit protections (SEHOP, DEP, heap termination, shell protocol)" @(
+        # Takes effect after a reboot.
+        @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel"; Name = "DisableExceptionChainValidation"; Value = 0; Label = "SEHOP (0 = on)"; Stig = "WN11-00-000150" }
+        @{ Path = $explorerPolKey; Name = "NoDataExecutionPrevention"; Value = 0; Label = "DEP for Explorer (0 = on)"; Stig = "WN11-CC-000215" }
+        @{ Path = $explorerPolKey; Name = "NoHeapTerminationOnCorruption"; Value = 0; Label = "Explorer heap termination on corruption (0 = on)"; Stig = "WN11-CC-000220" }
+        @{ Path = $explorerCvKey; Name = "PreXPSP2ShellProtocolBehavior"; Value = 0; Label = "Shell protocol protected mode (0 = on)"; Stig = "WN11-CC-000225" }
+    )
+
+    Invoke-RegistrySettings "AttackSurfaceExtras" "Installer elevation off, SmartScreen for Explorer, no HTTP printing, no encrypted-file indexing" @(
+        @{ Path = $installerKey; Name = "AlwaysInstallElevated"; Value = 0; Label = "Installers always run elevated"; Stig = "WN11-CC-000315" }
+        @{ Path = $installerKey; Name = "EnableUserControl"; Value = 0; Label = "Users can change install options"; Stig = "WN11-CC-000310" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name = "EnableSmartScreen"; Value = 1; Label = "SmartScreen for apps and files in Explorer"; Stig = "WN11-CC-000210" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name = "ShellSmartScreenLevel"; Value = "Block"; Type = "String"; Label = "SmartScreen level (Block = warn and block)"; Stig = "WN11-CC-000210" }
+        @{ Path = $printersKey; Name = "DisableWebPnPDownload"; Value = 1; Label = "Download print drivers over HTTP off"; Stig = "WN11-CC-000100" }
+        @{ Path = $printersKey; Name = "DisableHTTPPrinting"; Value = 1; Label = "Printing over HTTP off"; Stig = "WN11-CC-000110" }
+        @{ Path = $explorerCvKey; Name = "NoWebServices"; Value = 1; Label = "Web publishing and online ordering wizards off"; Stig = "WN11-CC-000105" }
+        @{ Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search"; Name = "AllowIndexingEncryptedStoresOrItems"; Value = 0; Label = "Index encrypted files"; Stig = "WN11-CC-000305" }
+    )
+
+    # WinRM isn't running by default; these make sure it can't come up with weak auth.
+    Invoke-RegistrySettings "AttackSurfaceExtras" "WinRM: no Basic/Digest auth, no unencrypted traffic, no stored RunAs credentials" @(
+        @{ Path = $winrmClientKey; Name = "AllowBasic"; Value = 0; Label = "WinRM client Basic auth"; Stig = "WN11-CC-000330" }
+        @{ Path = $winrmClientKey; Name = "AllowUnencryptedTraffic"; Value = 0; Label = "WinRM client unencrypted traffic"; Stig = "WN11-CC-000335" }
+        @{ Path = $winrmClientKey; Name = "AllowDigest"; Value = 0; Label = "WinRM client Digest auth"; Stig = "WN11-CC-000360" }
+        @{ Path = $winrmServiceKey; Name = "AllowBasic"; Value = 0; Label = "WinRM service Basic auth"; Stig = "WN11-CC-000345" }
+        @{ Path = $winrmServiceKey; Name = "AllowUnencryptedTraffic"; Value = 0; Label = "WinRM service unencrypted traffic"; Stig = "WN11-CC-000350" }
+        @{ Path = $winrmServiceKey; Name = "DisableRunAs"; Value = 1; Label = "WinRM service stored RunAs credentials off"; Stig = "WN11-CC-000355" }
+    )
+
+    # Legacy network services and clients the STIG says mustn't be installed. None are
+    # installed by default, so restore leaves them off; harden removes any that are.
+    # (Test-NetConnection -Port replaces the Telnet client for checking ports.)
+    $legacyFeatures = @(
+        @{ Feature = "IIS-WebServerRole"; Label = "IIS web server";     Stig = "WN11-00-000100" }
+        @{ Feature = "SimpleTCP";         Label = "Simple TCP/IP Services"; Stig = "WN11-00-000110" }
+        @{ Feature = "TelnetClient";      Label = "Telnet client";      Stig = "WN11-00-000115" }
+        @{ Feature = "TFTP";              Label = "TFTP client";        Stig = "WN11-00-000120" }
+    )
+    foreach ($f in $legacyFeatures) {
+        $state = (Get-WindowsOptionalFeature -Online -FeatureName $f.Feature -ErrorAction SilentlyContinue).State
+        $installed = "$state" -eq 'Enabled'
+        if ($mode -eq "Report") {
+            Add-ReportRow "AttackSurfaceExtras" "$($f.Label) installed [$($f.Stig)]" "False" $installed
+        } elseif ($mode -eq "Harden" -and $installed) {
+            Disable-WindowsOptionalFeature -Online -FeatureName $f.Feature -NoRestart -ErrorAction SilentlyContinue | Out-Null
+            Log "AttackSurfaceExtras" $f.Label "Removed"
+        }
+    }
+    $snmp = @(Get-WindowsCapability -Online -Name "SNMP.Client*" -ErrorAction SilentlyContinue | Where-Object State -eq 'Installed')
+    if ($mode -eq "Report") {
+        Add-ReportRow "AttackSurfaceExtras" "SNMP installed [WN11-00-000105]" "False" ($snmp.Count -gt 0)
+    } elseif ($mode -eq "Harden" -and $snmp.Count -gt 0) {
+        $snmp | ForEach-Object { Remove-WindowsCapability -Online -Name $_.Name -ErrorAction SilentlyContinue | Out-Null }
+        Log "AttackSurfaceExtras" "SNMP" "Removed"
+    } elseif ($mode -eq "RestoreDefaults") {
+        Log "AttackSurfaceExtras" "IIS, SNMP, Simple TCP/IP, Telnet, TFTP" "Left uninstalled - none are installed by default"
+    }
+}
+#endregion
+
+#region Virtualization-based security (opt-in)
+if ($Vbs) {
+    $dgKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+    $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
+    # AvailableSecurityProperties: 1 = hypervisor support, 2 = Secure Boot.
+    $vbsCapable = $dg -and (@($dg.AvailableSecurityProperties) -contains 1) -and (@($dg.AvailableSecurityProperties) -contains 2)
+    # Credential Guard only exists in Enterprise and Education; Pro ignores the setting.
+    $cgSupported = (Get-CimInstance Win32_OperatingSystem).Caption -match 'Enterprise|Education'
+
+    # "Enabled without UEFI lock" (2 for Credential Guard, 1 for HVCI) is used on purpose,
+    # so -RestoreDefaults can switch them off again. The STIG asks for the UEFI-locked
+    # Credential Guard setting (1), which can then only be removed with Microsoft's opt-out tool.
+    $vbsSettings = @(
+        @{ Path = $dgKey; Name = "EnableVirtualizationBasedSecurity"; Value = 1; Label = "Virtualization-based security"; Stig = "WN11-CC-000070" }
+        @{ Path = $dgKey; Name = "RequirePlatformSecurityFeatures"; Value = 1; Label = "VBS platform security (1 = Secure Boot)"; Stig = "WN11-CC-000070" }
+        @{ Path = $dgKey; Name = "HypervisorEnforcedCodeIntegrity"; Value = 1; Label = "Memory integrity / HVCI (1 = on, no UEFI lock)"; Stig = "WN11-CC-000080" }
+    )
+    if ($cgSupported -or $mode -eq "RestoreDefaults") {
+        $vbsSettings += @{ Path = $dgKey; Name = "LsaCfgFlags"; Value = 2; Label = "Credential Guard (2 = on, no UEFI lock)"; Stig = "WN11-CC-000075" }
+    }
+
+    if ($mode -eq "Harden" -and -not $vbsCapable) {
+        Log "Vbs" "Virtualization-based security" "Skipped - this PC doesn't report hypervisor and Secure Boot support (check virtualization in UEFI settings)"
+    } else {
+        Invoke-RegistrySettings "Vbs" "VBS, memory integrity$(if ($cgSupported) {', Credential Guard'}) policies (reboot to apply)" $vbsSettings
+    }
+
+    if ($mode -eq "Report") {
+        $running = @($dg.SecurityServicesRunning)
+        Add-ReportRow "Vbs" "VBS running" "True" $(if ($dg) { $dg.VirtualizationBasedSecurityStatus -eq 2 } else { "Unknown" })
+        Add-ReportRow "Vbs" "Memory integrity (HVCI) running" "True" ($running -contains 2)
+        if ($cgSupported) {
+            Add-ReportRow "Vbs" "Credential Guard running" "True" ($running -contains 1)
+        } else {
+            Add-ReportRow "Vbs" "Credential Guard running" "N/A (needs Enterprise/Education)" "N/A (needs Enterprise/Education)"
+        }
+    } elseif ($mode -eq "Harden" -and $vbsCapable -and -not $cgSupported) {
+        Log "Vbs" "Credential Guard" "Not available on $((Get-CimInstance Win32_OperatingSystem).Caption) - needs Enterprise or Education"
     }
 }
 #endregion
@@ -1265,6 +1583,13 @@ if ($Edge) {
         @{ Name = "EnhanceSecurityMode";                   Label = "Enhance security on the web (1=Balanced, 2=Strict)"; Harden = 1; DefaultText = "Not configured (default 0/off)" }
         @{ Name = "StartupBoostEnabled";                   Label = "Startup boost (background prelaunch process)"; Harden = 0; DefaultText = "Not configured (default enabled)" }
         @{ Name = "WebRtcLocalhostIpHandling";             Label = "WebRTC IP exposure (public interface only)";    Harden = "default_public_interface_only"; Type = "String"; DefaultText = "Not configured (default: all interfaces)" }
+        # From the DISA Microsoft Edge STIG - none of these get in the way of normal browsing.
+        @{ Name = "DownloadRestrictions";                  Label = "Block downloads SmartScreen marks dangerous (1)"; Harden = 1; DefaultText = "Not configured (default 0/no restrictions)" }
+        @{ Name = "TyposquattingCheckerEnabled";           Label = "Typosquatting (look-alike site) warnings";       Harden = 1; DefaultText = "Not configured (default enabled)" }
+        @{ Name = "PaymentMethodQueryEnabled";             Label = "Sites can check for saved payment methods";      Harden = 0; DefaultText = "Not configured (default allowed)" }
+        @{ Name = "BackgroundModeEnabled";                 Label = "Keep running in the background after closing";   Harden = 0; DefaultText = "Not configured (default enabled)" }
+        @{ Name = "DefaultPopupsSetting";                  Label = "Pop-ups (2 = blocked)";                          Harden = 2; DefaultText = "Not configured (default blocked)" }
+        @{ Name = "SSLVersionMin";                         Label = "Minimum TLS version";                            Harden = "tls1.2"; Type = "String"; DefaultText = "Not configured (default tls1.2)" }
     )
 
     if ($mode -eq "Report") {
@@ -1307,6 +1632,17 @@ if ($EdgeStrict) {
         @{ Name = "PasswordManagerEnabled";   Label = "Built-in password manager";                       Harden = 0; DefaultText = "Not configured (default enabled)" }
         @{ Name = "SearchSuggestEnabled";     Label = "Search suggestions while typing";                 Harden = 0; DefaultText = "Not configured (default enabled)" }
         @{ Name = "SSLErrorOverrideAllowed";  Label = "Allow bypassing SSL certificate warnings";        Harden = 0; DefaultText = "Not configured (default allowed)" }
+        # From the DISA Microsoft Edge STIG. These can get in the way: SmartScreen false
+        # positives on small GitHub projects can't be clicked through, and homelab devices
+        # (routers, switches, printers) that use HTTP Basic sign-in stop working.
+        @{ Name = "PreventSmartScreenPromptOverride";         Label = "Can't bypass SmartScreen site warnings";        Harden = 1; DefaultText = "Not configured (default bypass allowed)" }
+        @{ Name = "PreventSmartScreenPromptOverrideForFiles"; Label = "Can't bypass SmartScreen download warnings";    Harden = 1; DefaultText = "Not configured (default bypass allowed)" }
+        @{ Name = "BasicAuthOverHttpEnabled"; Label = "Basic sign-in over plain HTTP";                    Harden = 0; DefaultText = "Not configured (default allowed)" }
+        @{ Name = "AuthSchemes";              Label = "HTTP auth schemes (no Basic/Digest)";              Harden = "ntlm,negotiate"; Type = "String"; DefaultText = "Not configured (default basic,digest,ntlm,negotiate)" }
+        @{ Name = "DefaultGeolocationSetting"; Label = "Sites can ask for location (2 = blocked)";         Harden = 2; DefaultText = "Not configured (default ask)" }
+        @{ Name = "DefaultWebUsbGuardSetting"; Label = "Sites can ask for USB devices (2 = blocked)";     Harden = 2; DefaultText = "Not configured (default ask)" }
+        @{ Name = "DefaultWebBluetoothGuardSetting"; Label = "Sites can ask for Bluetooth devices (2 = blocked)"; Harden = 2; DefaultText = "Not configured (default ask)" }
+        @{ Name = "AutofillAddressEnabled";   Label = "Address autofill";                                 Harden = 0; DefaultText = "Not configured (default enabled)" }
     )
 
     if ($mode -eq "Report") {
@@ -1326,9 +1662,12 @@ if ($EdgeStrict) {
     }
     else {
         if (-not (Test-Path $edgeKey)) { New-Item -Path $edgeKey -Force | Out-Null }
-        foreach ($s in $edgeStrictSettings) { Set-ItemProperty -Path $edgeKey -Name $s.Name -Value $s.Harden -Type DWord }
+        foreach ($s in $edgeStrictSettings) {
+            $type = if ($s.Type) { $s.Type } else { "DWord" }
+            Set-ItemProperty -Path $edgeKey -Name $s.Name -Value $s.Harden -Type $type
+        }
         Set-ItemProperty -Path $edgeKey -Name "HttpsOnlyMode" -Value "force_enabled" -Type String
-        Log "EdgeStrict" "Strict browser policies" "Applied - HTTPS-only enforced, cert-warning bypass blocked, sign-in/sync/password manager/search-suggest off"
+        Log "EdgeStrict" "Strict browser policies" "Applied - HTTPS-only enforced, cert and SmartScreen warning bypass blocked, Basic auth off, location/USB/Bluetooth requests blocked, sign-in/sync/password manager/search-suggest/address autofill off"
     }
 }
 #endregion
@@ -1514,7 +1853,7 @@ if ($mode -eq "Report") {
     Write-Host "`n=== Summary ($mode) ===" -ForegroundColor Cyan
     $results | Format-Table -AutoSize
     if ($mode -eq "Harden") {
-        Write-Host "Some changes (BitLocker, ASR audit-mode rule, RDP) may need a review or reboot to take full effect." -ForegroundColor Yellow
+        Write-Host "Some changes (BitLocker, VBS, SEHOP, TCP/IP settings, RDP) need a reboot to take full effect." -ForegroundColor Yellow
     } else {
         Write-Host "Some reverts (BitLocker decryption, service restarts) may take time or need a reboot to fully apply." -ForegroundColor Yellow
     }

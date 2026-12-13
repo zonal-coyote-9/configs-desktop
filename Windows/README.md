@@ -113,6 +113,8 @@ Applies reversible security settings in independent categories. Run it from an A
 - **`-Report`**: changes nothing; prints a table of each setting's expected and actual value, with mismatches listed at the end.
 - **`-RestoreDefaults`**: puts the selected categories back to Windows' out-of-box settings.
 
+Many settings come from the DISA Windows 11 STIG (plus the Defender Antivirus, Windows Firewall and Edge STIGs). Their rule IDs (for example `WN11-CC-000038`) appear in the `-Report` table. Settings that only make sense in a DoD or domain environment, or that would clash with OneDrive, Microsoft account sign-in or `06.Separate-Admin-Windows.ps1`, are left out. Some changes (VBS, SEHOP, TCP/IP settings) apply after a reboot.
+
 ```powershell
 .\05.Secure-Windows.ps1 -All -Report        # see what would change - start here
 .\05.Secure-Windows.ps1 -All                # apply every standard category
@@ -122,21 +124,21 @@ Applies reversible security settings in independent categories. Run it from an A
 
 | Category | What hardening does |
 |---|---|
-| `-Defender` | Real-time and cloud protection, blocking of potentially unwanted apps, Controlled Folder Access (ransomware protection), and attack-surface reduction rules. Controlled Folder Access can block apps from saving to Documents/Pictures until you allow them. |
-| `-Firewall` | Firewall on for all network types, incoming connections blocked by default, dropped connections logged. |
+| `-Defender` | Real-time, behavior, download, script, USB-drive and email scanning; cloud protection at the High block level; blocking of potentially unwanted apps; Controlled Folder Access (ransomware protection); and 13 attack-surface reduction rules in block mode. Controlled Folder Access can block apps from saving to Documents/Pictures until you allow them. Warns if Tamper Protection is off; only the Windows Security app can turn it on. |
+| `-Firewall` | Firewall on for all network types, incoming connections blocked by default, dropped and successful connections logged (16 MB log). |
 | `-BitLocker` | Turns on drive encryption (needs a TPM). **Back up the recovery key.** Restore decrypts the drive (slow; warns first). |
-| `-Smb` | Turns off the outdated SMBv1 file-sharing protocol and requires signed SMB connections. |
-| `-NetworkDiscovery` | Turns off LLMNR and NetBIOS name discovery. |
+| `-Smb` | Turns off the outdated SMBv1 file-sharing protocol and requires signed SMB connections; guest (no-password) access to shares blocked. |
+| `-NetworkDiscovery` | Turns off LLMNR and NetBIOS name discovery; ignores source-routed packets, ICMP redirects and NetBIOS name-release requests. Lists any `netsh portproxy` forwarding for you to review (never removes it). |
 | `-Uac` | UAC set to "Always notify". |
 | `-Services` | Disables the Remote Registry and Windows Media Player network sharing services. |
-| `-Rdp` | Turns Remote Desktop off. With `-KeepRdp`, keeps it on but requires Network Level Authentication. |
+| `-Rdp` | Turns Remote Desktop off. With `-KeepRdp`, keeps it on but requires Network Level Authentication, high encryption and a password at every connection, with no saved passwords or drive redirection. |
 | `-Ssh` | Turns the OpenSSH Server off, if installed. With `-KeepSsh`, keeps it on but hardened: key-only sign-in if keys are set up (add `-KeepPasswordAuth` to keep passwords). |
-| `-Lockscreen` | Locks after 10 minutes idle, password required when waking from sleep, automatic sign-in off, AutoPlay/AutoRun off. |
-| `-Audit` | Logs successful and failed sign-ins, account changes and use of special privileges. |
-| `-CredentialHardening` | Passwords must be 14+ characters and meet complexity rules (3 of 4 character types); 15-minute lockout after 10 wrong attempts; Guest account off; older, weaker sign-in protocols (LM/NTLMv1) refused; anonymous account listing blocked; `.vbs`/`.js` scripts blocked. |
-| `-AttackSurfaceExtras` | Blocks connections to known-malicious sites (Defender Network Protection), removes PowerShell 2.0, turns on PowerShell logging, turns off mDNS and Remote Assistance. |
+| `-Lockscreen` | Locks after 10 minutes idle, password required when waking from sleep, automatic sign-in off, AutoPlay/AutoRun off (including phones and cameras); no camera, slideshow or notifications on the lock screen. |
+| `-Audit` | 20 audit categories at STIG levels: sign-ins, account and group changes, privilege use, programs started (with their command line), USB storage, policy and firewall-rule changes, and system integrity. Raises the Security log to 1 GB and the Application and System logs to 32 MB. |
+| `-CredentialHardening` | Passwords must be 14+ characters and meet complexity rules (3 of 4 character types); 15-minute lockout after 10 wrong attempts; Guest account off; older, weaker sign-in protocols (LM/NTLMv1) refused; anonymous account listing blocked; `.vbs`/`.js` scripts blocked. Also: no plain-text passwords in memory (WDigest), stronger NTLM sessions, Windows Hello PIN of 6+ digits, no automatic sign-in after updates, admin accounts not listed at the UAC prompt (with a separate admin account, you type its user name too). |
+| `-AttackSurfaceExtras` | Blocks connections to known-malicious sites (Defender Network Protection), removes PowerShell 2.0, turns on PowerShell logging, turns off mDNS and Remote Assistance. Also: exploit protections (SEHOP, DEP), SmartScreen for downloaded apps, no elevated installers, no printing over HTTP, WinRM limited to encrypted sign-in, and IIS, SNMP, Telnet and TFTP removed if installed. |
 | `-Privacy` | Diagnostic data reduced to the minimum, ads and suggestions off, activity history, Recall, web search in Start, Cortana and Copilot off, recent-documents history off. Also turns off telemetry from PowerShell 7, the .NET CLI and winget. |
-| `-Edge` | Microsoft Edge security/privacy policies (SmartScreen, tracking prevention, third-party cookies blocked, telemetry off, local IP address hidden from WebRTC, etc.). |
+| `-Edge` | Microsoft Edge security/privacy policies (SmartScreen, tracking prevention, third-party cookies blocked, telemetry off, local IP address hidden from WebRTC, dangerous downloads and pop-ups blocked, TLS 1.2 minimum, etc.). |
 | `-Sysmon` | Installs Microsoft Sysmon with the widely used SwiftOnSecurity configuration (downloads from Microsoft/GitHub). |
 | `-WindowsUpdate` / `-StoreApps` / `-WingetUpdate` | Installs pending updates (what `04.Update-Windows.ps1` runs). |
 
@@ -144,8 +146,9 @@ Applies reversible security settings in independent categories. Run it from an A
 
 | Category | What it does |
 |---|---|
+| `-Vbs` | Turns on virtualization-based security and memory integrity, plus Credential Guard on Enterprise/Education (not available on Pro). Needs a reboot. Memory integrity can **stop older drivers from loading**; check Windows Security > Device security afterwards. |
 | `-PrivacyStrict` | Turns off location services and blocks camera and microphone for all apps — **breaks Teams, Zoom and other video apps** until restored. |
-| `-EdgeStrict` | Stricter Edge policies, including HTTPS-only mode (**breaks plain-HTTP sites**) and no clicking through certificate warnings (**blocks self-signed internal sites** unless their root certificate is trusted). |
+| `-EdgeStrict` | Stricter Edge policies, including HTTPS-only mode (**breaks plain-HTTP sites**) and no clicking through certificate warnings (**blocks self-signed internal sites** unless their root certificate is trusted). SmartScreen warnings can't be clicked through, and Basic sign-in is off, so **homelab devices with a Basic sign-in page stop working**. Sites can't ask for location, USB or Bluetooth. |
 
 ---
 

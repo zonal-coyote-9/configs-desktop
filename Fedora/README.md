@@ -127,19 +127,19 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 | Category | What hardening does |
 |---|---|
 | `--firewall` | firewalld on, dropped packets logged. Warns if the default zone is "trusted". |
-| `--selinux` | SELinux set to Enforcing. |
+| `--selinux` | SELinux set to Enforcing. Also reports whether Secure Boot and kernel lockdown are on (they can only be turned on in the PC's UEFI settings). |
 | `--luks` | Reports whether the disk is encrypted. It can't be turned on after install — reinstall with "Encrypt my data" ticked. |
 | `--ssh` | Turns the SSH server off. With `--keep-ssh`, keeps it on but hardened: no root login, key-only sign-in if keys are set up (add `--keep-password-auth` to keep passwords). |
 | `--network-discovery` | Turns off Avahi/mDNS and LLMNR network discovery. |
 | `--sudo` | sudo always asks for your password and logs every command to `/var/log/sudo.log`. |
-| `--services` | Disables rarely needed network services (rpcbind, NFS server, telnet, Samba, GNOME Remote Desktop). |
-| `--lockscreen` | 10-minute idle lock, no automounting of USB drives (locked so users can't change them), automatic login off. |
-| `--audit` | Installs and enables `auditd`, with rules watching account files, sudo configuration, logins and privileged commands. |
-| `--credential-hardening` | Passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. |
-| `--attack-surface-extras` | Kernel and network hardening settings, core dumps off, rare filesystems blocked, Ctrl+Alt+Del reboot disabled. |
+| `--services` | Disables rarely needed network services (rpcbind, NFS server, telnet, Samba, GNOME Remote Desktop) and automatic adding of network printers (cups-browsed). Removes telnet, TFTP, SNMP and FTP servers if installed. |
+| `--lockscreen` | 10-minute idle lock, no automounting of USB drives and no notifications on the lock screen (locked so users can't change them), automatic login off. The login screen asks for your user name instead of listing accounts. |
+| `--audit` | Installs and enables `auditd`, with rules watching account files, sudo configuration, logins and privileged commands, plus the RHEL 9 STIG's rules for kernel modules, mounts, permission changes, failed file access and time changes. Audit log files raised to 32 MB. |
+| `--credential-hardening` | Passwords must be 14+ characters with 3 of 4 character types and can't repeat any of your last 10; 15-minute lockout after 10 wrong attempts. |
+| `--attack-surface-extras` | Kernel and network hardening settings (including the RHEL 9 STIG's: no source routing or ICMP redirects, unprivileged BPF and kexec off), core dumps off, rare filesystems blocked, Ctrl+Alt+Del reboot disabled. Restore takes full effect after a reboot. |
 | `--privacy` | Turns off automatic crash reporting, network connectivity checks, recent-files tracking and dnf's weekly anonymous "count me" ping (Fedora 41+). |
 | `--auto-update` | Installs security updates automatically every day (never reboots by itself). |
-| `--firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, local IP address hidden from WebRTC, DNS-over-HTTPS on (except `nativehome.net`, so home lab names keep working). |
+| `--firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, local IP address hidden from WebRTC, DNS-over-HTTPS on (except `nativehome.net`, so home lab names keep working), TLS 1.2 minimum, pop-up blocker locked on. |
 | `--sysmon` | Installs Microsoft's Sysmon for Linux with a standard baseline configuration (downloads from Microsoft/GitHub). |
 | `--dnf-update` / `--flatpak-update` | Installs pending updates. `--report` shows how many are pending. |
 
@@ -149,7 +149,7 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 |---|---|
 | `--encrypted-dns` | Sends all DNS lookups encrypted (DNS-over-TLS) to Quad9. Your network's own domain, e.g. `nativehome.net`, still uses its DNS server. **Reconnect to the network (or restart) to apply fully.** |
 | `--privacy-strict` | Turns off location services and blocks the webcam — **breaks Zoom, Teams and other video apps** until restored. |
-| `--firefox-strict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**. |
+| `--firefox-strict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**, and no site requests for your location. |
 
 ---
 

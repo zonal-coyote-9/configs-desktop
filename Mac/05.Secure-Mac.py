@@ -36,10 +36,11 @@ guessed at:
 
 CATEGORIES
   --firewall
-      Harden: Application Firewall on, stealth mode on, blocked-connection
-      logging on.
-      Restore: all three off (macOS's out-of-box default - the
-      Application Firewall is OFF on a fresh Mac).
+      Harden: Application Firewall on, stealth mode on, logging on at the
+      'detail' level (every connection attempt, not a throttled sample).
+      Restore: all three off and logging detail back to "throttled"
+      (macOS's out-of-box default - the Application Firewall is OFF on a
+      fresh Mac).
 
   --firewall-strict
       NOT included in --all - opt in explicitly. Only has an effect while
@@ -97,16 +98,18 @@ CATEGORIES
   --sharing
       Harden: disables File Sharing (SMB) and Screen Sharing (stops them
       if running and prevents them from starting), and turns off Remote
-      Apple Events.
+      Apple Events and Printer Sharing.
       Restore: left disabled/off - already macOS's stock state on a fresh
       install, so there's nothing more permissive to revert to.
 
   --lockscreen
       Harden: requires a password immediately on wake/screensaver, sets a
       10-minute idle lock timeout, and disables automatic login if it was
-      configured.
-      Restore: password-on-wake and idle timeout settings removed
-      (unconfigured, macOS default). Automatic login is left disabled -
+      configured. The login window asks for a name and password instead of
+      listing accounts, and never shows the password hint (DISA macOS STIG).
+      With FileVault on, the unlock screen at startup still lists accounts.
+      Restore: password-on-wake, idle timeout and login window settings
+      removed (unconfigured, macOS default). Automatic login is left disabled -
       re-enabling passwordless login isn't offered by this script.
 
   --sudo
@@ -184,7 +187,10 @@ CATEGORIES
       feedback prompts off, Do Not Track sent, diagnostic/usage reporting
       off, Enhance Security Mode Balanced, startup boost off, WebRTC
       limited to the public interface (stops sites seeing your local or
-      VPN-internal IP address).
+      VPN-internal IP address). Also from the DISA Edge STIG: downloads
+      SmartScreen marks dangerous blocked, typosquatting warnings on,
+      sites can't check for saved payment methods, no background running
+      after Edge is closed, pop-ups blocked, TLS 1.2 minimum.
       Restore: all of the above policy keys removed, Edge's own defaults
       apply again.
       MECHANISM/CAVEAT: Edge is Chromium-based and reads managed policy
@@ -203,8 +209,12 @@ CATEGORIES
       Harden: escalates tracking prevention and Enhance Security Mode to
       Strict, disables sign-in/sync and the built-in password manager, disables
       search-suggest, blocks bypassing SSL certificate warnings, and
-      forces HTTPS-Only mode. HTTPS-Only mode WILL break any plain-HTTP
-      intranet/homelab page you browse to until reverted.
+      forces HTTPS-Only mode. Also from the DISA Edge STIG: SmartScreen
+      warnings can't be bypassed, HTTP Basic/Digest sign-in off, sites
+      can't ask for location, USB or Bluetooth devices, address autofill
+      off. HTTPS-Only mode WILL break any plain-HTTP intranet/homelab page
+      you browse to until reverted, and homelab devices with a Basic
+      sign-in page (routers, switches, printers) stop working.
       Restore: all of the above removed, including HTTPS-Only mode.
 
   --bonjour
@@ -396,16 +406,24 @@ def category_firewall(mode):
                     "enabled" if is_on("--getstealthmode") else "disabled")
         report_row(cat, "Blocked-connection logging", "on",
                     "on" if is_on("--getloggingmode", "on") else "off")
+        _, opt, _ = sh(["sudo", fw, "--getloggingopt"])
+        opt = opt.lower()
+        found = next((o for o in ("detail", "brief", "throttled") if o in opt), "unknown")
+        report_row(cat, "Logging detail", "detail", found)
     elif mode == "restore":
         run(["sudo", fw, "--setglobalstate", "off"])
         run(["sudo", fw, "--setstealthmode", "off"])
         run(["sudo", fw, "--setloggingmode", "off"])
-        log(cat, "Firewall/stealth/logging", "Reverted to macOS default (all off)")
+        run(["sudo", fw, "--setloggingopt", "throttled"])
+        log(cat, "Firewall/stealth/logging", "Reverted to macOS default (all off, logging detail throttled)")
     else:
         run(["sudo", fw, "--setglobalstate", "on"])
         run(["sudo", fw, "--setstealthmode", "on"])
         run(["sudo", fw, "--setloggingmode", "on"])
-        log(cat, "Application Firewall enabled, stealth mode on, logging on", "Done")
+        # 'detail' logs every allowed and blocked connection attempt, not a throttled sample -
+        # the closest match to the Windows script logging successful connections.
+        run(["sudo", fw, "--setloggingopt", "detail"])
+        log(cat, "Application Firewall enabled, stealth mode on, detailed logging on", "Done")
 
 
 # Firewall exceptions AirDrop needs once signed software is no longer allowed automatically.
@@ -655,6 +673,14 @@ def _remote_apple_events_state():
     return "on" if "on" in out.lower() else "off"
 
 
+def _printer_sharing_state():
+    _, out, _ = sh(["cupsctl"])
+    for line in out.splitlines():
+        if line.startswith("_share_printers="):
+            return "on" if line.split("=", 1)[1].strip() == "1" else "off"
+    return "unknown"
+
+
 def category_sharing(mode):
     cat = "Sharing"
     services = {
@@ -669,8 +695,9 @@ def category_sharing(mode):
             label = target.split("/", 1)[1]
             report_row(cat, name, "not running", "running" if label in running else "not running")
         report_row(cat, "Remote Apple Events", "off", _remote_apple_events_state())
+        report_row(cat, "Printer Sharing", "off", _printer_sharing_state())
     elif mode == "restore":
-        log(cat, "File Sharing / Screen Sharing / Remote Apple Events",
+        log(cat, "File Sharing / Screen Sharing / Remote Apple Events / Printer Sharing",
             "Left disabled - already macOS's stock state on a fresh install")
     else:
         for target, name in services.items():
@@ -680,6 +707,9 @@ def category_sharing(mode):
 
         run(["sudo", "systemsetup", "-setremoteappleevents", "off"])
         log(cat, "Remote Apple Events", "Disabled")
+
+        run(["sudo", "cupsctl", "--no-share-printers"])
+        log(cat, "Printer Sharing", "Disabled")
 
 
 # ---------------------------------------------------------------------------
@@ -742,6 +772,17 @@ def _defaults_read(domain, key, current_host=False):
     return out if rc == 0 else "not set"
 
 
+# Login window settings from the DISA macOS STIG: show name and password fields instead of a
+# list of accounts (the counterpart to Windows not listing admin accounts), and never show the
+# password hint. On Apple silicon with FileVault on, the FileVault unlock screen at startup
+# still lists accounts - this applies to the login window after that (e.g. after logging out).
+LOGINWINDOW_PLIST = "/Library/Preferences/com.apple.loginwindow"
+LOGINWINDOW_SETTINGS = [
+    ("SHOWFULLNAME", "bool", "true", "1", "Login window asks for name and password"),
+    ("RetriesUntilHint", "int", "0", "0", "Password hint shown after N failed attempts (0 = never)"),
+]
+
+
 def category_lockscreen(mode):
     cat = "Lockscreen"
     idle_seconds = 600
@@ -756,7 +797,12 @@ def category_lockscreen(mode):
         report_row(cat, "Idle lock timeout (seconds)", str(idle_seconds),
                     _defaults_read("com.apple.screensaver", "idleTime", current_host=True))
         report_row(cat, "Automatic login user", "not set", autologin_user)
+        for key, _, _, expected, label in LOGINWINDOW_SETTINGS:
+            report_row(cat, label, expected, _defaults_read(LOGINWINDOW_PLIST, key))
     elif mode == "restore":
+        for key, _, _, _, _ in LOGINWINDOW_SETTINGS:
+            sh(["sudo", "defaults", "delete", LOGINWINDOW_PLIST, key])
+        log(cat, "Login window name/password fields and password hints", "Reverted to macOS defaults (list of users, hint after 3 tries)")
         run(["defaults", "-currentHost", "delete", "com.apple.screensaver", "askForPassword"])
         run(["defaults", "-currentHost", "delete", "com.apple.screensaver", "askForPasswordDelay"])
         run(["defaults", "-currentHost", "delete", "com.apple.screensaver", "idleTime"])
@@ -767,6 +813,10 @@ def category_lockscreen(mode):
         run(["defaults", "-currentHost", "write", "com.apple.screensaver", "askForPasswordDelay", "-int", "0"])
         run(["defaults", "-currentHost", "write", "com.apple.screensaver", "idleTime", "-int", str(idle_seconds)])
         log(cat, "Require password immediately after sleep/screensaver, 10-minute idle lock", "Done")
+
+        for key, kind, value, _, _ in LOGINWINDOW_SETTINGS:
+            run(["sudo", "defaults", "write", LOGINWINDOW_PLIST, key, f"-{kind}", value])
+        log(cat, "Login window asks for name and password, password hints off", "Done")
 
         if autologin_user != "not set":
             run(["sudo", "defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"])
@@ -1265,6 +1315,13 @@ EDGE_BASELINE_POLICIES = [
     ("StartupBoostEnabled", "bool", "false"),
     # WebRTC only uses the public interface, so sites can't read local/VPN-internal IPs.
     ("WebRtcLocalhostIpHandling", "string", "default_public_interface_only"),
+    # From the DISA Microsoft Edge STIG - none of these get in the way of normal browsing.
+    ("DownloadRestrictions", "int", "1"),
+    ("TyposquattingCheckerEnabled", "bool", "true"),
+    ("PaymentMethodQueryEnabled", "bool", "false"),
+    ("BackgroundModeEnabled", "bool", "false"),
+    ("DefaultPopupsSetting", "int", "2"),
+    ("SSLVersionMin", "string", "tls1.2"),
 ]
 
 EDGE_STRICT_POLICIES = [
@@ -1276,6 +1333,16 @@ EDGE_STRICT_POLICIES = [
     ("SearchSuggestEnabled", "bool", "false"),
     ("SSLErrorOverrideAllowed", "bool", "false"),
     ("HttpsOnlyMode", "string", "force_enabled"),
+    # From the DISA Microsoft Edge STIG. SmartScreen false positives can't be clicked
+    # through, and homelab devices that use HTTP Basic sign-in stop working.
+    ("PreventSmartScreenPromptOverride", "bool", "true"),
+    ("PreventSmartScreenPromptOverrideForFiles", "bool", "true"),
+    ("BasicAuthOverHttpEnabled", "bool", "false"),
+    ("AuthSchemes", "string", "ntlm,negotiate"),
+    ("DefaultGeolocationSetting", "int", "2"),
+    ("DefaultWebUsbGuardSetting", "int", "2"),
+    ("DefaultWebBluetoothGuardSetting", "int", "2"),
+    ("AutofillAddressEnabled", "bool", "false"),
 ]
 
 
