@@ -21,6 +21,8 @@ If a script won't run, make it executable first: `chmod +x *.sh`.
 
 Running any script with no options just shows its help — nothing changes until you pass `--run` (or the script's own options).
 
+Every script also has **`--report`**: it compares this machine with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 04 it doesn't need `sudo` either.
+
 ---
 
 ## 01.Setup-Fedora.sh — first-run setup
@@ -38,6 +40,7 @@ Gets a freshly installed Fedora system ready:
 ./01.Setup-Fedora.sh --run                              # asks for everything
 ./01.Setup-Fedora.sh --install-all                      # no app menus - install every app
 ./01.Setup-Fedora.sh --machine-name dev-laptop --install-all   # no prompts except sudo's password
+./01.Setup-Fedora.sh --report                           # what's missing - changes nothing
 ```
 
 | Option | What it does |
@@ -45,6 +48,7 @@ Gets a freshly installed Fedora system ready:
 | `--run` | Runs setup, asking for anything not given on the command line. Not needed when `--machine-name` or `--install-all` is given. |
 | `--machine-name NAME` | Hostname to set. Without it you're asked every run — passing it saves answering again after the mid-setup reboot. The "pretty" name is used as typed; the system hostname gets a cleaned-up version (`Tim's Laptop` → `tims-laptop`). |
 | `--install-all` | Skips the app menus and installs every app in every category. |
+| `--report` | Checks the hostname, RPM Fusion, pending updates, Flathub, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too), the codec/driver/font packages and the GNOME extensions. Add `--machine-name` to check a specific hostname. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit, or numbers such as `1,3`.
 
@@ -73,12 +77,14 @@ Applies preferences for your account:
 ./02.Configure-Fedora.sh --run                       # asks whether to redirect folders (Enter = no)
 ./02.Configure-Fedora.sh --cloudstorage OneDrive     # redirect into OneDrive without asking
 ./02.Configure-Fedora.sh --cloudstorage None         # skip redirection without asking
+./02.Configure-Fedora.sh --report                    # which settings would change - changes nothing
 ```
 
 | Option | What it does |
 |---|---|
 | `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
 | `--cloudstorage NAME` | `'OneDrive'` or `'None'`. Case and spacing don't matter. Also accepted as `--cloud-storage`. |
+| `--report` | Compares every setting and installed file with what the script would set. Folder redirection is only compared when you also give `--cloudstorage OneDrive`. |
 
 It refuses to run as root or outside a desktop session, with an explanation.
 
@@ -102,6 +108,7 @@ Updates everything in one go:
 
 ```bash
 ./04.Update-Fedora.sh --run
+./04.Update-Fedora.sh --report    # pending updates, orphaned packages, reboot needed - changes nothing
 ```
 
 > **Reboots immediately, without a countdown,** if the updates need it — save your work first.

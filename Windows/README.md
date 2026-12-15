@@ -29,6 +29,8 @@ To open an Administrator PowerShell: right-click **Terminal** (or PowerShell) �
 
 All scripts are safe to re-run: steps that are already done are skipped or re-applied with the same result. Running any script with no parameters just shows its help — nothing changes until you pass `-Run` (or the script's own parameters). Run `Get-Help .\<script>.ps1 -Full` for the complete built-in help.
 
+Every script also has **`-Report`**: it compares this PC with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 06 it doesn't need Administrator either.
+
 ---
 
 ## 01.Setup-Windows.ps1 — first-run setup
@@ -42,6 +44,7 @@ All scripts are safe to re-run: steps that are already done are skipped or re-ap
 .\01.Setup-Windows.ps1 -InstallAll                           # no app menus - install every app
 .\01.Setup-Windows.ps1 -MachineName WORKSTATION-01 -InstallAll   # no prompts at all
 .\01.Setup-Windows.ps1 -Run -SkipPostInstallSteps            # stop after the app installs
+.\01.Setup-Windows.ps1 -Report                               # what's missing - changes nothing
 ```
 
 | Parameter | What it does |
@@ -50,6 +53,7 @@ All scripts are safe to re-run: steps that are already done are skipped or re-ap
 | `-MachineName NAME` | Renames the PC, even if it was renamed before (letters, digits, hyphens; max 15 characters). Without it, you're only asked while the PC still has its default `DESKTOP-XXXXXXX` / `LAPTOP-XXXXXXX` name. |
 | `-InstallAll` | Skips the app menus and installs every app in every category. |
 | `-SkipPostInstallSteps` | Stops after the app installs, skipping the environment-specific steps below. |
+| `-Report` | Changes nothing. Checks the computer name, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too) and, unless `-SkipPostInstallSteps` is given, the Windows Terminal settings link. Doesn't need Administrator. Faster if the `Microsoft.WinGet.Client` PowerShell module is installed; otherwise it asks winget about each app in turn. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
 
@@ -74,12 +78,14 @@ Applies preferences for your account (no Administrator rights needed):
 .\02.Configure-Windows.ps1 -Run                         # asks whether to redirect folders (Enter = no)
 .\02.Configure-Windows.ps1 -CloudStorage OneDrive       # redirect into OneDrive without asking
 .\02.Configure-Windows.ps1 -CloudStorage None           # skip redirection without asking
+.\02.Configure-Windows.ps1 -Report                      # which settings would change - changes nothing
 ```
 
 | Parameter | What it does |
 |---|---|
 | `-Run` | Applies the settings, asking about folder redirection. Not needed when `-CloudStorage` is given. |
 | `-CloudStorage NAME` | `'OneDrive'`, `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`onedrive`, `icloud` work). |
+| `-Report` | Compares every setting with what the script would set: time format, file extensions, the PowerShell profiles and the Terminal colour scheme and font (from PowerShell 7). Folder redirection is only compared when you also give `-CloudStorage NAME`. |
 
 **About folder redirection:**
 - The provider's app must already be installed, signed in and synced. The script only uses a sync folder that the app has registered with Windows, so a folder left behind by an uninstalled app isn't used. If none is found, redirection is skipped with a message.
@@ -191,6 +197,7 @@ Opens Microsoft Edge once per profile name, creating a separate Edge profile for
 ```powershell
 .\New-EdgeProfile.ps1 -Run                        # the default list
 .\New-EdgeProfile.ps1 -Profiles Work, Banking     # your own list
+.\New-EdgeProfile.ps1 -Report                     # which profiles already exist - opens nothing
 ```
 
 Each profile opens in its own Edge window; rename or customize them at `edge://settings/profiles`.
@@ -203,7 +210,7 @@ Windows Terminal and PowerShell configuration — not run directly:
 
 | File | What it is |
 |---|---|
-| `TermSetup.ps1` | Replaces Windows Terminal's settings folder with a link to `%OneDriveConsumer%\Apps\Terminal\Win`, so Terminal settings sync through OneDrive. Called automatically by `01.Setup-Windows.ps1`; to run it yourself, use `.\TermSetup.ps1 -Run`. **It deletes the existing settings folder first** — only run it once OneDrive is installed and syncing. |
+| `TermSetup.ps1` | Replaces Windows Terminal's settings folder with a link to `%OneDriveConsumer%\Apps\Terminal\Win`, so Terminal settings sync through OneDrive. Called automatically by `01.Setup-Windows.ps1`; to run it yourself, use `.\TermSetup.ps1 -Run` (`-Report` shows whether it's already linked, changing nothing). **It deletes the existing settings folder first** — only run it once OneDrive is installed and syncing. |
 | `settings.json`, `state.json`, `elevated-state.json`, `Microsoft_logo_azure.png` | Windows Terminal settings and assets. |
 | `Microsoft.PowerShell_profile.ps1` | Prompt in the form `user@host\|HH:mm:ss\|MM/dd/yy C:\full\path >` (the same on all three platforms), folder and file colours to match `ls` on Mac and Fedora, and an `ls` that accepts Unix flags such as `ls -al`. Installed by `02.Configure-Windows.ps1`. It also loads the author's work tools from `C:\Tools` and `C:\CeiseData`, but only on machines where they exist. |
 | `MyFunctions.ps1` | `Get-ExternalIP` (shows your public IP address). It also tries to load function files from a `Functions\` folder that isn't part of this repo, so those lines fail unless you provide the files. |

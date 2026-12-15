@@ -25,6 +25,10 @@
     omitted, you're asked. The provider's app must already be installed, signed in and
     syncing.
 
+.PARAMETER Report
+    Compare every setting with what this script would set, without changing anything.
+    Folder redirection is only checked when -CloudStorage is given too.
+
 .EXAMPLE
     .\02.Configure-Windows.ps1 -Run
     Applies the settings and asks whether to move folders into cloud storage.
@@ -32,15 +36,20 @@
 .EXAMPLE
     .\02.Configure-Windows.ps1 -CloudStorage OneDrive
     Applies the settings and moves the folders into OneDrive without asking.
+
+.EXAMPLE
+    .\02.Configure-Windows.ps1 -Report -CloudStorage OneDrive
+    Shows which settings, and which folders, would change - changes nothing.
 #>
 
 [CmdletBinding()]
 param(
     [switch]$Run,
-    [string]$CloudStorage
+    [string]$CloudStorage,
+    [switch]$Report
 )
 
-if (-not ($Run -or $PSBoundParameters.ContainsKey('CloudStorage'))) {
+if (-not ($Run -or $Report -or $PSBoundParameters.ContainsKey('CloudStorage'))) {
     Get-Help $PSCommandPath -Detailed
     exit 0
 }
@@ -195,12 +204,88 @@ function Set-CloudFolders([string]$Provider) {
 
 # Asked up front, before the slower steps, so the rest runs unattended.
 try {
-    $cloudProvider = if ($PSBoundParameters.ContainsKey('CloudStorage')) { ConvertTo-CloudProvider $CloudStorage } else { Read-CloudProvider }
+    $cloudProvider = if ($PSBoundParameters.ContainsKey('CloudStorage')) { ConvertTo-CloudProvider $CloudStorage }
+                     elseif ($Report) { $null }
+                     else { Read-CloudProvider }
 }
 catch {
     Write-Error $_.Exception.Message
     exit 1
 }
+
+#region Report (read-only - compares each setting with what this script would set)
+if ($Report) {
+    $reportResults = [System.Collections.Generic.List[object]]::new()
+    function Add-ReportRow($Category, $Setting, $Expected, $Found, $Ok = $null) {
+        if ($null -eq $Ok) { $Ok = "$Expected" -eq "$Found" }
+        $reportResults.Add([pscustomobject]@{
+            Category = $Category; Setting = $Setting; Expected = $Expected; Found = $Found
+            Status   = if ($Ok) { 'OK' } else { 'MISMATCH' }
+        })
+    }
+    function Get-RegValue($Path, $Name) {
+        $value = (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue).$Name
+        if ($null -eq $value) { '(not set)' } else { "$value" }
+    }
+
+    $international = 'HKCU:\Control Panel\International'
+    foreach ($setting in @(@('sShortTime', 'HH:mm'), @('sTimeFormat', 'HH:mm:ss'), @('iTime', '1'), @('iTLZero', '1'))) {
+        Add-ReportRow '24-hour time' $setting[0] $setting[1] (Get-RegValue $international $setting[0])
+    }
+    Add-ReportRow 'File Explorer' 'HideFileExt (show extensions)' '0' (Get-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'HideFileExt')
+
+    if ($cloudProvider) {
+        $cloudRoot = Find-CloudRoot $cloudProvider
+        if (-not $cloudRoot) {
+            Add-ReportRow 'Cloud storage' "$cloudProvider sync folder" 'found' 'not found - install, sign in and sync first'
+        } else {
+            foreach ($folder in $Redirections) {
+                $guid = [Guid]$folder.Id
+                $current = $null
+                [void][ConfigsDesktop.KnownFolders]::SHGetKnownFolderPath([ref]$guid, 0, [IntPtr]::Zero, [ref]$current)
+                $target = Join-Path $cloudRoot $folder.CloudPath
+                Add-ReportRow 'Cloud storage' $folder.Name $target $current ("$current".TrimEnd('\') -ieq $target.TrimEnd('\'))
+            }
+        }
+    } else {
+        Write-Host 'Folder redirection not checked - add -CloudStorage NAME to compare it too.' -ForegroundColor Yellow
+    }
+
+    # Same destinations as Install-PowerShellProfile.
+    $source = Join-Path $PSScriptRoot 'Terminal\Microsoft.PowerShell_profile.ps1'
+    $documents = [Environment]::GetFolderPath('MyDocuments')
+    foreach ($folder in 'PowerShell', 'WindowsPowerShell') {
+        $destination = Join-Path $documents "$folder\Microsoft.PowerShell_profile.ps1"
+        $state = if (-not (Test-Path $destination)) { 'missing' }
+                 elseif (-not (Test-Path $source)) { 'repo copy not found' }
+                 elseif ((Get-FileHash $destination).Hash -eq (Get-FileHash $source).Hash) { 'same as repo' }
+                 else { 'different' }
+        Add-ReportRow 'PowerShell profile' $destination 'same as repo' $state
+    }
+
+    $settingsFile = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
+    if (-not (Test-Path $settingsFile)) {
+        Add-ReportRow 'Windows Terminal' 'settings.json' 'found' 'missing - open Windows Terminal once'
+    } elseif ($PSVersionTable.PSVersion.Major -lt 7) {
+        Add-ReportRow 'Windows Terminal' 'Colour scheme and font' 'checked' 'not checked - run the report from PowerShell 7 (pwsh)'
+    } else {
+        $defaults = (Get-Content $settingsFile -Raw | ConvertFrom-Json).profiles.defaults
+        Add-ReportRow 'Windows Terminal' 'Default colour scheme' 'One Half Dark' $(if ($defaults.colorScheme) { $defaults.colorScheme } else { '(not set)' })
+        Add-ReportRow 'Windows Terminal' 'Default font' 'Cascadia Mono 12' $(if ($defaults.font.face) { "$($defaults.font.face) $($defaults.font.size)" } else { '(not set)' })
+    }
+
+    Write-Host "`n=== Report: Expected vs Found ===" -ForegroundColor Cyan
+    $reportResults | Format-Table Category, Setting, Expected, Found, Status -AutoSize
+    $mismatches = @($reportResults | Where-Object Status -eq 'MISMATCH')
+    if ($mismatches.Count) {
+        foreach ($m in $mismatches) { Write-Host " - [$($m.Category)] $($m.Setting): expected '$($m.Expected)', found '$($m.Found)'" -ForegroundColor Red }
+        Write-Host "$($mismatches.Count) setting(s) would change." -ForegroundColor Yellow
+    } else {
+        Write-Host 'Every setting already matches.' -ForegroundColor Green
+    }
+    exit 0
+}
+#endregion
 
 function Set-24HourTime {
     # Per-user regional format settings (Settings > Time & language > Language & region >

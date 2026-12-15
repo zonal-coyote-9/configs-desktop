@@ -18,6 +18,12 @@
 .PARAMETER InstallAll
     Skip the app menus and install every app in every category.
 
+.PARAMETER Report
+    Compare this PC with what setup would do, without changing anything: the computer name
+    (against -MachineName if given), every app in the catalog (what -InstallAll installs)
+    and, unless -SkipPostInstallSteps is given, the Windows Terminal settings link. Doesn't
+    need an elevated shell.
+
 .PARAMETER SkipPostInstallSteps
     Stop after the app installs - skip the environment-specific Terminal setup, certificate
     installs and drive mapping at the end.
@@ -30,6 +36,10 @@
     .\01.Setup-Windows.ps1 -InstallAll
 
 .EXAMPLE
+    .\01.Setup-Windows.ps1 -Report
+    Lists which apps are missing and whether the computer name has been set, changing nothing.
+
+.EXAMPLE
     .\01.Setup-Windows.ps1 -MachineName WORKSTATION-01 -InstallAll
     Renames the PC and installs every app with no prompts.
 #>
@@ -39,10 +49,11 @@ param(
     [switch]$Run,
     [string]$MachineName,
     [switch]$InstallAll,
-    [switch]$SkipPostInstallSteps
+    [switch]$SkipPostInstallSteps,
+    [switch]$Report
 )
 
-if (-not ($Run -or $MachineName -or $InstallAll)) {
+if (-not ($Run -or $MachineName -or $InstallAll -or $Report)) {
     Get-Help $PSCommandPath -Detailed
     exit 0
 }
@@ -247,6 +258,72 @@ function Set-MachineName([string]$RequestedName) {
     Rename-Computer -NewName $newName -Force
     Write-Host "Computer will be renamed to '$newName' after the next restart." -ForegroundColor Green
 }
+
+#region Report (read-only - compares this PC with what setup would do)
+# There are no menus in a report, so the apps checked are the whole catalog (what -InstallAll
+# installs).
+if ($Report) {
+    $reportResults = [System.Collections.Generic.List[object]]::new()
+    function Add-ReportRow($Category, $Setting, $Expected, $Found, $Ok = $null) {
+        if ($null -eq $Ok) { $Ok = "$Expected" -eq "$Found" }
+        $reportResults.Add([pscustomobject]@{
+            Category = $Category; Setting = $Setting; Expected = $Expected; Found = $Found
+            Status   = if ($Ok) { 'OK' } else { 'MISMATCH' }
+        })
+    }
+
+    if ($MachineName) {
+        Add-ReportRow 'Computer name' 'Name' $MachineName.Trim() $env:COMPUTERNAME ($env:COMPUTERNAME -ieq $MachineName.Trim())
+    } else {
+        Add-ReportRow 'Computer name' 'Name' 'a name you chose (not DESKTOP-/LAPTOP-XXXXXXX)' $env:COMPUTERNAME ($env:COMPUTERNAME -notmatch '^(DESKTOP|LAPTOP)-[A-Z0-9]{7}$')
+    }
+
+    # One query for everything when the WinGet PowerShell module is installed; otherwise one
+    # 'winget list' per app (slower, but needs nothing extra).
+    $installedIds = $null
+    if (Get-Command Get-WinGetPackage -ErrorAction SilentlyContinue) {
+        Write-Host 'Reading installed apps (WinGet module)...'
+        $installedIds = @(Get-WinGetPackage -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    } elseif (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Warning 'winget not found - apps not checked.'
+    } else {
+        Write-Host 'Checking each app with winget (this takes a minute or two)...'
+    }
+    if ($installedIds -or (Get-Command winget -ErrorAction SilentlyContinue)) {
+        foreach ($category in $categories) {
+            foreach ($app in $category.Apps) {
+                $found = if ($null -ne $installedIds) {
+                    $installedIds -contains $app.Id
+                } else {
+                    & winget list --id $app.Id --exact --accept-source-agreements --disable-interactivity *> $null
+                    $LASTEXITCODE -eq 0
+                }
+                Add-ReportRow $category.Name $app.Name 'installed' $(if ($found) { 'installed' } else { 'missing' })
+            }
+        }
+    }
+
+    if (-not $SkipPostInstallSteps) {
+        # What TermSetup.ps1 sets up: Terminal's settings folder as a link into OneDrive.
+        $localState = "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState"
+        $target = "$env:OneDriveConsumer\Apps\Terminal\Win"
+        $item = Get-Item -LiteralPath $localState -Force -ErrorAction SilentlyContinue
+        $foundLink = if (-not $item) { 'missing' } elseif ($item.LinkType) { "link to $($item.Target)" } else { 'local folder' }
+        Add-ReportRow 'Post-install' 'Windows Terminal settings folder' "link to $target" $foundLink ($item.LinkType -and "$($item.Target)".TrimEnd('\') -ieq $target.TrimEnd('\'))
+    }
+
+    Write-Host "`n=== Report: Expected vs Found ===" -ForegroundColor Cyan
+    $reportResults | Format-Table Category, Setting, Expected, Found, Status -AutoSize
+    $mismatches = @($reportResults | Where-Object Status -eq 'MISMATCH')
+    if ($mismatches.Count) {
+        foreach ($m in $mismatches) { Write-Host " - [$($m.Category)] $($m.Setting): expected '$($m.Expected)', found '$($m.Found)'" -ForegroundColor Red }
+        Write-Host "$($mismatches.Count) item(s) would change." -ForegroundColor Yellow
+    } else {
+        Write-Host 'Everything already matches.' -ForegroundColor Green
+    }
+    exit 0
+}
+#endregion
 
 Set-MachineName $MachineName
 

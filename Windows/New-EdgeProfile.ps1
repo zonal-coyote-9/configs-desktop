@@ -12,20 +12,50 @@
 .PARAMETER Profiles
     Create these profiles instead of the defaults.
 
+.PARAMETER Report
+    Show which of the profiles (the defaults, or -Profiles) already exist, without opening
+    Edge or creating anything.
+
 .EXAMPLE
     .\New-EdgeProfile.ps1 -Run
 
 .EXAMPLE
     .\New-EdgeProfile.ps1 -Profiles Work, Banking
+
+.EXAMPLE
+    .\New-EdgeProfile.ps1 -Report
 #>
 
 param (
     [switch]$Run,
-    $Profiles = ("Personal","School","ADM-CCE","ADM-TPM","ADM-Nativemode")
+    $Profiles = ("Personal","School","ADM-CCE","ADM-TPM","ADM-Nativemode"),
+    [switch]$Report
 )
 
-if (-not ($Run -or $PSBoundParameters.ContainsKey('Profiles'))) {
+if (-not ($Run -or $Report -or $PSBoundParameters.ContainsKey('Profiles'))) {
     Get-Help $PSCommandPath -Detailed
+    exit 0
+}
+
+if ($Report) {
+    # Edge keeps each profile in its own folder under User Data, named by --profile-directory.
+    $userData = "$env:LOCALAPPDATA\Microsoft\Edge\User Data"
+    $rows = foreach ($Profile in $Profiles) {
+        $exists = Test-Path -LiteralPath (Join-Path $userData "profile-$Profile")
+        [pscustomobject]@{
+            Profile  = $Profile
+            Expected = 'exists'
+            Found    = if ($exists) { 'exists' } else { 'missing' }
+            Status   = if ($exists) { 'OK' } else { 'MISMATCH' }
+        }
+    }
+    $rows | Format-Table -AutoSize
+    $missing = @($rows | Where-Object Status -eq 'MISMATCH')
+    if ($missing.Count) {
+        Write-Host "$($missing.Count) profile(s) would be created: $($missing.Profile -join ', ')" -ForegroundColor Yellow
+    } else {
+        Write-Host 'Every profile already exists.' -ForegroundColor Green
+    }
     exit 0
 }
 

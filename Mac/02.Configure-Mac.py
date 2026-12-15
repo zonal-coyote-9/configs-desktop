@@ -69,7 +69,94 @@ def run(cmd):
     return result.returncode == 0
 
 
+# ---------------------------------------------------------------------------
+# Report mode (--report): every step compares the current value with the one it
+# would set, instead of changing anything. No sudo, no prompts, no app restarts.
+# ---------------------------------------------------------------------------
+
+REPORT_MODE = False
+CATEGORY = ""  # set by main() before each step, so report rows know where they came from
+REPORT = []
+_DOMAIN_CACHE = {}
+
+
+def report_row(setting, expected, found, ok=None):
+    """ok overrides the plain expected == found comparison when the match isn't exact."""
+    if ok is None:
+        ok = str(expected) == str(found)
+    REPORT.append((CATEGORY, setting, str(expected), str(found), "OK" if ok else "MISMATCH"))
+
+
+def print_report():
+    headers = ["Category", "Setting", "Expected", "Found", "Status"]
+    widths = [max(len(h), *(len(r[i]) for r in REPORT)) for i, h in enumerate(headers)]
+    print()
+    for row in [headers, ["-" * w for w in widths], *REPORT]:
+        print("  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip())
+    mismatches = [r for r in REPORT if r[4] == "MISMATCH"]
+    print()
+    for r in mismatches:
+        print(f" - [{r[0]}] {r[1]}: expected '{r[2]}', found '{r[3]}'")
+    print(f"\n{len(mismatches)} setting(s) would change." if mismatches else "Every setting already matches.")
+
+
+def read_domain(domain, current_host=False):
+    """A whole preferences domain as a dict (empty if it doesn't exist yet). Read-only."""
+    cache_key = (domain, current_host)
+    if cache_key not in _DOMAIN_CACHE:
+        cmd = ["defaults"] + (["-currentHost"] if current_host else []) + ["export", domain, "-"]
+        result = subprocess.run(cmd, capture_output=True)
+        try:
+            _DOMAIN_CACHE[cache_key] = plistlib.loads(result.stdout) if result.returncode == 0 else {}
+        except Exception:
+            _DOMAIN_CACHE[cache_key] = {}
+    return _DOMAIN_CACHE[cache_key]
+
+
+def _same_value(kind, expected, found):
+    if found is None:
+        return False
+    try:
+        if kind == "bool":
+            return bool(found) == (str(expected).lower() in ("true", "1", "yes"))
+        if kind == "int":
+            return int(found) == int(expected)
+        if kind == "float":
+            return abs(float(found) - float(expected)) < 1e-6
+    except (TypeError, ValueError):
+        return False
+    return str(found) == str(expected)
+
+
+def _show(value):
+    if value is None:
+        return "(not set)"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def check_default(domain, key, kind, value, current_host=False):
+    found = read_domain(domain, current_host).get(key)
+    label = f"{Path(domain).name if domain.startswith('/') else domain} {key}"
+    if current_host:
+        label += " (this Mac)"
+    report_row(label, value, _show(found), ok=_same_value(kind, value, found))
+    return True
+
+
+def write_dict_entry(domain, key, subkey, kind, value):
+    """Merge one entry into a dictionary preference (defaults write ... -dict-add)."""
+    if REPORT_MODE:
+        found = (read_domain(domain).get(key) or {}).get(subkey)
+        report_row(f"{domain} {key}.{subkey}", value, _show(found), ok=_same_value(kind, value, found))
+        return True
+    return run(["defaults", "write", domain, key, "-dict-add", subkey, f"-{kind}", str(value)])
+
+
 def write_default(domain, key, kind, value, *, sudo=False, current_host=False):
+    if REPORT_MODE:
+        return check_default(domain, key, kind, value, current_host)
     cmd = []
     if sudo:
         cmd += ["sudo"]
@@ -82,6 +169,11 @@ def write_default(domain, key, kind, value, *, sudo=False, current_host=False):
 
 def configure_startup_chime():
     # StartupMute=%01 to mute, %00 to turn back on
+    if REPORT_MODE:
+        result = subprocess.run(["nvram", "StartupMute"], capture_output=True, text=True)
+        found = result.stdout.split("\t", 1)[1].strip() if result.returncode == 0 and "\t" in result.stdout else "(not set)"
+        report_row("nvram StartupMute", "%01", found)
+        return
     run(["sudo", "nvram", "StartupMute=%01"])
 
 
@@ -107,9 +199,9 @@ def configure_finder():
     # it outright - a plain -dict would silently collapse any other Get Info panes you'd
     # expanded yourself (Comments, Name & Extension, Sharing & Permissions, etc.) back to
     # their default state, since -dict overwrites the whole stored dictionary.
-    run(["defaults", "write", "com.apple.finder", "FXInfoPanesExpanded", "-dict-add", "General", "-bool", "true"])
-    run(["defaults", "write", "com.apple.finder", "FXInfoPanesExpanded", "-dict-add", "OpenWith", "-bool", "true"])
-    run(["defaults", "write", "com.apple.finder", "FXInfoPanesExpanded", "-dict-add", "Privileges", "-bool", "true"])
+    write_dict_entry("com.apple.finder", "FXInfoPanesExpanded", "General", "bool", "true")
+    write_dict_entry("com.apple.finder", "FXInfoPanesExpanded", "OpenWith", "bool", "true")
+    write_dict_entry("com.apple.finder", "FXInfoPanesExpanded", "Privileges", "bool", "true")
     # Avoid creating .DS_Store files on network or USB volumes
     write_default("com.apple.desktopservices", "DSDontWriteNetworkStores", "bool", "true")
     write_default("com.apple.desktopservices", "DSDontWriteUSBStores", "bool", "true")
@@ -129,8 +221,28 @@ FINDER_VIEW_SETTINGS_KEYS = [
 DS_STORE_SKIP_DIRS = {"node_modules", ".git", ".Trash"}
 
 
+def _ds_store_files():
+    """.DS_Store files the reset would delete (see reset_finder_view_settings)."""
+    home = Path.home()
+    keep = home / "Desktop/.DS_Store"
+    for root in [home, home / "Library/Mobile Documents"]:
+        for dirpath, dirnames, filenames in os.walk(root):
+            current = Path(dirpath)
+            dirnames[:] = [
+                d for d in dirnames
+                if d not in DS_STORE_SKIP_DIRS and current / d != home / "Library"
+            ]
+            if ".DS_Store" in filenames and current / ".DS_Store" != keep:
+                yield current / ".DS_Store"
+
+
 def reset_finder_view_settings():
     """Clear saved per-folder and default view settings so FXPreferredViewStyle applies everywhere."""
+    if REPORT_MODE:
+        saved = [k for k in FINDER_VIEW_SETTINGS_KEYS if k in read_domain("com.apple.finder")]
+        report_row("Saved Finder view settings", "none", ", ".join(saved) or "none")
+        report_row(".DS_Store files under your home folder (except Desktop)", "0", sum(1 for _ in _ds_store_files()))
+        return
     # Finder's saved "Use as Defaults" view options. Deleting them drops Finder back to
     # the stock defaults, with FXPreferredViewStyle (list view) as the view style.
     for key in FINDER_VIEW_SETTINGS_KEYS:
@@ -140,22 +252,13 @@ def reset_finder_view_settings():
     # Each folder's own view settings live in the .DS_Store file inside it. ~/Library is
     # skipped apart from iCloud Drive; ~/Desktop/.DS_Store is kept so desktop icon
     # positions survive.
-    home = Path.home()
-    keep = home / "Desktop/.DS_Store"
     removed = 0
-    for root in [home, home / "Library/Mobile Documents"]:
-        for dirpath, dirnames, filenames in os.walk(root):
-            current = Path(dirpath)
-            dirnames[:] = [
-                d for d in dirnames
-                if d not in DS_STORE_SKIP_DIRS and current / d != home / "Library"
-            ]
-            if ".DS_Store" in filenames and current / ".DS_Store" != keep:
-                try:
-                    (current / ".DS_Store").unlink()
-                    removed += 1
-                except OSError:
-                    pass
+    for ds_store in list(_ds_store_files()):
+        try:
+            ds_store.unlink()
+            removed += 1
+        except OSError:
+            pass
     print(f"Removed {removed} .DS_Store files")
 
     # SIGKILL rather than a normal quit so Finder can't write its in-memory view settings
@@ -191,7 +294,7 @@ def configure_textedit():
     # that, defaults writes land in ~/Library/Preferences and TextEdit ignores them.
     # Launch it once in the background so the container exists.
     container = Path.home() / "Library/Containers/com.apple.TextEdit"
-    if not container.exists():
+    if not container.exists() and not REPORT_MODE:
         run(["open", "-g", "-j", "-a", "TextEdit"])
         for _ in range(20):
             if container.exists():
@@ -202,7 +305,7 @@ def configure_textedit():
 
     ok = write_default("com.apple.TextEdit", "RichText", "bool", "false")
     ok &= write_default("com.apple.TextEdit", "NSShowAppCentricOpenPanelInsteadOfUntitledFile", "bool", "false")
-    if not ok:
+    if not ok and not REPORT_MODE:
         # macOS blocks writing into another app's container unless the app running
         # this script has Full Disk Access.
         print("TextEdit settings not applied: give your terminal app Full Disk Access in "
@@ -216,12 +319,9 @@ def configure_music():
 def configure_mail():
     write_default("com.apple.mail", "DisableReplyAnimations", "bool", "true")
     write_default("com.apple.mail", "DisableSendAnimations", "bool", "true")
-    run(["defaults", "write", "com.apple.mail", "DraftsViewerAttributes",
-         "-dict-add", "DisplayInThreadedMode", "-string", "yes"])
-    run(["defaults", "write", "com.apple.mail", "DraftsViewerAttributes",
-         "-dict-add", "SortedDescending", "-string", "yes"])
-    run(["defaults", "write", "com.apple.mail", "DraftsViewerAttributes",
-         "-dict-add", "SortOrder", "-string", "received-date"])
+    write_dict_entry("com.apple.mail", "DraftsViewerAttributes", "DisplayInThreadedMode", "string", "yes")
+    write_dict_entry("com.apple.mail", "DraftsViewerAttributes", "SortedDescending", "string", "yes")
+    write_dict_entry("com.apple.mail", "DraftsViewerAttributes", "SortOrder", "string", "received-date")
 
 
 def configure_login_window():
@@ -234,8 +334,7 @@ def configure_login_window():
     # Reveal IP address, hostname, OS version, etc. when clicking the clock
     # on the login window. This isn't a typed value - "HostName" is the
     # literal sentinel defaults expects here, not a real hostname.
-    run(["sudo", "defaults", "write", "/Library/Preferences/com.apple.loginwindow",
-         "AdminHostInfo", "HostName"])
+    write_default("/Library/Preferences/com.apple.loginwindow", "AdminHostInfo", "string", "HostName", sudo=True)
 
 
 def configure_trackpad():
@@ -277,6 +376,13 @@ def configure_multi_app_settings():
 
 
 def configure_firewall():
+    if REPORT_MODE:
+        fw = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+        state = subprocess.run([fw, "--getglobalstate"], capture_output=True, text=True).stdout.lower()
+        stealth = subprocess.run([fw, "--getstealthmode"], capture_output=True, text=True).stdout.lower()
+        report_row("Application Firewall", "on", "on" if "enabled" in state else "off")
+        report_row("Firewall stealth mode", "on", "on" if " on" in stealth or "enabled" in stealth else "off")
+        return
     run(["sudo", "/usr/libexec/ApplicationFirewall/socketfilterfw", "--setglobalstate", "on"])
     run(["sudo", "/usr/libexec/ApplicationFirewall/socketfilterfw", "--setstealthmode", "on"])
 
@@ -290,20 +396,41 @@ def configure_misc():
     write_default("com.apple.NetworkBrowser", "BrowseAllInterfaces", "bool", "true")
 
 
+def _file_state(source, dest):
+    if not dest.exists():
+        return "missing"
+    return "same as repo" if dest.read_bytes() == source.read_bytes() else "different"
+
+
 def install_dotfile(source, dest):
+    if REPORT_MODE:
+        report_row(str(dest).replace(str(Path.home()), "~"), "same as repo", _file_state(source, dest))
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, dest)
     print(f"Installed {dest}")
 
 
 def install_dotdir(source, dest, pattern="*.sh"):
+    if REPORT_MODE:
+        for f in sorted(source.glob(pattern)):
+            install_dotfile(f, dest / f.name)
+        return
     dest.mkdir(parents=True, exist_ok=True)
     for f in sorted(source.glob(pattern)):
         shutil.copyfile(f, dest / f.name)
     print(f"Installed {dest}/{pattern}")
 
 
+def _terminal_profile_exists(name):
+    return name in (read_domain("com.apple.Terminal").get("Window Settings") or {})
+
+
 def install_terminal_profile(source, name):
+    if REPORT_MODE:
+        report_row(f"Terminal profile '{name}'", "installed",
+                   "installed" if _terminal_profile_exists(name) else "missing")
+        return
     plist = str(Path.home() / "Library/Preferences/com.apple.Terminal.plist")
     entry = f":Window Settings:{name}"
     # Delete first so re-running is idempotent instead of merging duplicate keys
@@ -376,6 +503,12 @@ function run(argv) {
 
 def install_palette_profile():
     """Create the "One Half Dark" Terminal profile and make it the default for new windows."""
+    if REPORT_MODE:
+        # Only checks that the profile exists - its colours aren't compared one by one.
+        install_terminal_profile(None, PALETTE_NAME)
+        write_default("com.apple.Terminal", "Default Window Settings", "string", PALETTE_NAME)
+        write_default("com.apple.Terminal", "Startup Window Settings", "string", PALETTE_NAME)
+        return
     spec = {"colors": PALETTE, "fonts": PALETTE_FONTS, "fontSize": PALETTE_FONT_SIZE}
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "archive.js"
@@ -492,6 +625,18 @@ def redirect_folder(name, cloud_relative_path, home, cloud_root):
     local = home / name
     cloud = cloud_root / cloud_relative_path
 
+    if REPORT_MODE:
+        if local.is_symlink():
+            found = f"link to {os.readlink(local)}"
+        elif local.is_dir():
+            found = f"local folder ({sum(1 for _ in local.iterdir())} items)"
+        else:
+            found = "missing" if not local.exists() else "not a folder"
+        found = found.replace(str(home), "~")
+        report_row(f"~/{name}", f"link to {str(cloud).replace(str(home), '~')}", found,
+                   ok=local.is_symlink() and local.resolve() == cloud.resolve())
+        return
+
     if local.is_symlink():
         print(f"{local} is already a symlink, skipping")
         return
@@ -534,6 +679,9 @@ def configure_folder_redirection(provider):
 
     home = Path.home()
     cloud_root = find_cloud_root(provider, home)
+    if REPORT_MODE and cloud_root is None:
+        report_row(f"{provider} sync folder", "found", "not found - install, sign in and sync first")
+        return
     if cloud_root is None:
         # Moving files into a folder the sync app isn't watching would just strand them
         # locally under a misleading name, so don't create one - wait for the real thing.
@@ -553,6 +701,29 @@ def restart_apps(apps):
         )
 
 
+STEPS = [
+    ("Startup chime", configure_startup_chime),
+    ("Dock", configure_dock),
+    ("Finder", configure_finder),
+    ("Finder", reset_finder_view_settings),
+    ("Desktop", configure_desktop),
+    ("Look and feel", configure_window_corners),
+    ("Menu bar", configure_menu_bar),
+    ("Look and feel", configure_time_format),
+    ("TextEdit", configure_textedit),
+    ("Music", configure_music),
+    ("Mail", configure_mail),
+    ("Misc", configure_misc),
+    ("Trackpad", configure_trackpad),
+    ("Software update", configure_software_update),
+    ("Printing", configure_printing),
+    ("Misc", configure_multi_app_settings),
+    ("Firewall", configure_firewall),
+    ("Login window", configure_login_window),
+    ("Terminal", configure_terminal),
+]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="First-run Mac preference tweaks, plus optional "
                                                  "redirection of Desktop/Documents/Downloads into cloud storage. "
@@ -564,33 +735,33 @@ if __name__ == "__main__":
                         help="Move Desktop/Documents/Downloads into this provider's sync folder: "
                              "'OneDrive', 'Proton Drive', 'iCloud Drive', or 'None' to skip. "
                              "If omitted, you're asked.")
+    parser.add_argument("--report", "--Report", action="store_true",
+                        help="Compare every setting with what this script would set, without changing "
+                             "anything. Folder redirection is only checked when --cloudstorage is given.")
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(0)
     args = parser.parse_args()
+
+    if args.report:
+        REPORT_MODE = True
+        for CATEGORY, step in STEPS:
+            step()
+        CATEGORY = "Folder redirection"
+        provider = args.cloudstorage if "cloudstorage" in args else None
+        if provider:
+            configure_folder_redirection(provider)
+        else:
+            print("Folder redirection not checked - add --cloudstorage NAME to compare it too.")
+        print_report()
+        sys.exit(0)
+
     # Asked up front, before the sudo prompt and the slower steps, so the rest runs unattended.
     cloud_provider = args.cloudstorage if "cloudstorage" in args else prompt_for_provider()
 
     start_sudo_keepalive()
-    configure_startup_chime()
-    configure_dock()
-    configure_finder()
-    reset_finder_view_settings()
-    configure_desktop()
-    configure_window_corners()
-    configure_menu_bar()
-    configure_time_format()
-    configure_textedit()
-    configure_music()
-    configure_mail()
-    configure_misc()
-    configure_trackpad()
-    configure_software_update()
-    configure_printing()
-    configure_multi_app_settings()
-    configure_firewall()
-    configure_login_window()
-    configure_terminal()
+    for _, step in STEPS:
+        step()
     configure_folder_redirection(cloud_provider)
     # Restarting Finder last also makes it pick up the redirected Desktop/Documents/Downloads.
     restart_apps(RESTART_APPS)

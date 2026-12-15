@@ -18,6 +18,8 @@ Standalone Python utilities — not part of machine setup; use them whenever the
 
 Run scripts with `python3 <script>.py` (Mac/Linux) or `python <script>.py` (Windows). Every script supports `--help`.
 
+The four scripts that move, rename or write files also take **`--report`**: it lists each file with where it is now and where it would go (or what it would become), and flags any file that would land on top of one with the same name. Nothing is moved or written. Running `--report` first is worth it: when a file with the same name is already there, the move overwrites it on Mac and Linux, and fails on Windows.
+
 ---
 
 ## generate_password.py — password generator
@@ -84,12 +86,14 @@ Converts images (such as iPhone HEIC photos) to JPEG. The originals are kept; th
 python3 convert_to_jpeg.py IMG_0001.HEIC
 python3 convert_to_jpeg.py *.HEIC -r      # IMG_0001.jpg instead of IMG_0001.HEIC.jpg
 python3 convert_to_jpeg.py * -f -r        # also fix JPEGs with the wrong extension
+python3 convert_to_jpeg.py * -f -r --report   # what would be converted or renamed - writes nothing
 ```
 
 | Option | What it does |
 |---|---|
 | `-r`, `--remove-original-extension` | Name the output `photo.jpg` rather than `photo.HEIC.jpg`. |
 | `-f`, `--fix-extension-if-jpeg` | If a file is already a JPEG but named something else (e.g. `.png`), rename it to `.jpg` instead of converting. |
+| `--report` | List what would happen to each file, without converting or renaming anything. |
 
 Files that aren't images are reported as `[Unsupported]` and skipped.
 
@@ -113,6 +117,7 @@ Pass the folder that **contains** `Downloads` — usually your home folder:
 
 ```bash
 python3 group_downloads.py ~           # sorts ~/Downloads
+python3 group_downloads.py ~ --report  # where each file would go - moves nothing
 ```
 
 Only files directly in `Downloads` are moved; existing subfolders are left alone.
@@ -125,6 +130,7 @@ Moves every file in a folder into `Year/Month` folders (e.g. `2026/09`), based o
 
 ```bash
 python3 group_photos.py ~/Pictures/Unsorted ~/Pictures/Sorted
+python3 group_photos.py ~/Pictures/Unsorted ~/Pictures/Sorted --report   # moves nothing
 ```
 
 The first folder is the source, the second is where the `Year/Month` folders go (they can be the same folder). Only files directly in the source folder are moved.
@@ -138,6 +144,7 @@ Moves screenshots (png, jpg, jpeg, bmp) into `Year/Month` folders (e.g. `2026/09
 ```bash
 python3 group_screenshots.py                       # sorts ~/Pictures/Screenshots
 python3 group_screenshots.py ~/Desktop/Screens     # or any folder
+python3 group_screenshots.py --report              # where each screenshot would go - moves nothing
 ```
 
 ---

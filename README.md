@@ -15,6 +15,6 @@ Every platform follows the same general shape:
 
 Each folder has its own README with full usage for every script: [Fedora](Fedora/README.md), [Mac](Mac/README.md), [Windows](Windows/README.md), [Git](Git/README.md), [Functions](Functions/README.md). The platform READMEs are also included in each platform's release download.
 
-Every Fedora, Mac and Windows script shows its help when run with no options and only makes changes once you pass `--run` / `-Run` (or the script's own options).
+Every Fedora, Mac and Windows script shows its help when run with no options and only makes changes once you pass `--run` / `-Run` (or the script's own options). Every script that makes changes also has `--report` / `-Report`, which compares the machine as it is with what the script would do, without changing anything.
 
 All setup/secure/update scripts are written to be idempotent — safe to re-run if interrupted or to pick up where a previous run left off (e.g. after a required reboot).

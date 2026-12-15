@@ -323,6 +323,86 @@ def install_selected(selected_by_category):
             print(f"  - {name}")
 
 
+# ---------------------------------------------------------------------------
+# Report - compares this Mac with what setup would do, without changing anything.
+# There are no menus in a report, so the apps checked are the whole catalog
+# (what --install-all installs).
+# ---------------------------------------------------------------------------
+
+REPORT = []
+
+
+def report_row(category, setting, expected, found, ok=None):
+    """ok overrides the plain expected == found comparison when the match isn't exact."""
+    if ok is None:
+        ok = str(expected) == str(found)
+    REPORT.append((category, setting, str(expected), str(found), "OK" if ok else "MISMATCH"))
+
+
+def print_report():
+    headers = ["Category", "Setting", "Expected", "Found", "Status"]
+    widths = [max(len(h), *(len(r[i]) for r in REPORT)) for i, h in enumerate(headers)]
+    print()
+    for row in [headers, ["-" * w for w in widths], *REPORT]:
+        print("  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip())
+    mismatches = [r for r in REPORT if r[4] == "MISMATCH"]
+    print()
+    for r in mismatches:
+        print(f" - [{r[0]}] {r[1]}: expected '{r[2]}', found '{r[3]}'")
+    print(f"\n{len(mismatches)} item(s) would change." if mismatches else "Everything already matches.")
+
+
+def _scutil_get(key):
+    result = subprocess.run(["scutil", "--get", key], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else "(not set)"
+
+
+def _installed(cmd):
+    """Names printed one per line by a listing command, or an empty set if it can't run."""
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        return set()
+    return {line.split()[0] for line in result.stdout.splitlines() if line.strip()}
+
+
+def report_setup(requested_name=None):
+    current = _scutil_get("ComputerName")
+    if requested_name:
+        name = requested_name.strip()
+        report_row("Computer name", "ComputerName", name, current)
+        for key in ("HostName", "LocalHostName"):
+            report_row("Computer name", key, host_name_slug(name), _scutil_get(key))
+    else:
+        report_row("Computer name", "ComputerName", "a name you chose (not the factory default)", current,
+                   ok=not DEFAULT_NAME_PATTERN.match(current))
+
+    clt = subprocess.run(["xcode-select", "-p"], capture_output=True).returncode == 0
+    report_row("Prerequisites", "Xcode Command Line Tools", "installed", "installed" if clt else "missing")
+
+    brew = find_brew()
+    report_row("Prerequisites", "Homebrew", "installed", "installed" if brew else "missing")
+    if brew:
+        zprofile = Path.home() / ".zprofile"
+        shellenv = f'eval "$({brew} shellenv)"'
+        on_path = zprofile.exists() and shellenv in zprofile.read_text()
+        report_row("Prerequisites", "Homebrew added to ~/.zprofile", "yes", "yes" if on_path else "no")
+
+    brew_cmd = str(brew) if brew else "brew"
+    formulae = _installed([brew_cmd, "list", "--formula", "-1"])
+    casks = _installed([brew_cmd, "list", "--cask", "-1"])
+    mas_ids = _installed(["mas", "list"]) if shutil.which("mas") else set()
+    for category, apps in CATEGORIES:
+        for app in apps:
+            if app.kind == "formula":
+                found = app.id in formulae
+            elif app.kind == "cask":
+                found = app.id in casks
+            else:
+                found = app.id in mas_ids
+            report_row(category, app.name, "installed", "installed" if found else "missing")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="First-run Mac setup: computer name, Xcode Command "
                                                  "Line Tools, Homebrew, then apps picked from a menu per category. "
@@ -334,10 +414,17 @@ if __name__ == "__main__":
                              "still has its default name.")
     parser.add_argument("--install-all", "--Install-All", action="store_true", dest="install_all",
                         help="Skip the app menus and install every app in every category.")
+    parser.add_argument("--report", "--Report", action="store_true",
+                        help="Compare this Mac with what setup would do (every app in the catalog), "
+                             "without changing anything. Add --machine-name to check a specific name.")
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(0)
     args = parser.parse_args()
+    if args.report:
+        report_setup(args.machine_name)
+        print_report()
+        sys.exit(0)
 
     start_sudo_keepalive()
     set_computer_name(args.machine_name)

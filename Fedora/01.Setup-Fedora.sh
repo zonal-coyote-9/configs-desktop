@@ -5,11 +5,12 @@
 # Author: Tsull
 # Date: 04-11-2025
 # Version: 1.1 (fixed several bugs from 1.0 - see CHANGELOG below)
-# Usage: ./01.Setup-Fedora.sh --run | --machine-name NAME | --install-all
+# Usage: ./01.Setup-Fedora.sh --run | --machine-name NAME | --install-all | --report
 #        (run as your normal user - it sudos internally; no options shows help)
 #        --run                run setup, asking for anything not given on the command line
 #        --machine-name NAME  hostname to set (asked for if omitted)
 #        --install-all        skip the app menus and install every app in every category
+#        --report             compare this machine with what setup would do, changing nothing
 # Notes: Always seeking to improve. Safe to re-run - every step checks
 #        whether it already applied before doing anything.
 #
@@ -53,6 +54,9 @@ print_usage() {
     echo "  --run                Run setup, asking for anything not given on the command line."
     echo "  --machine-name NAME  Hostname to set. Asked for if omitted."
     echo "  --install-all        Skip the app menus and install every app in every category."
+    echo "  --report             Compare this machine with what setup would do (every app in"
+    echo "                       the catalog), without changing anything or asking for sudo."
+    echo "                       Add --machine-name to check a specific hostname."
     echo "  -h, --help           Show this help. Running with no options also shows it."
 }
 
@@ -63,9 +67,11 @@ fi
 
 INSTALL_ALL=0
 MACHINE_NAME=""
+REPORT=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --run|--Run) ;;
+        --report|--Report) REPORT=1 ;;
         --install-all|--Install-All) INSTALL_ALL=1 ;;
         --machine-name|--Machine-Name)
             if [[ -z "${2:-}" ]]; then
@@ -78,6 +84,96 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+#region App catalog and package lists
+# Each entry is "Name|kind|id", where kind is:
+#   flatpak - installed from Flathub
+#   dnf     - installed from the Fedora/RPM Fusion repos
+#   vscode  - Microsoft's own VS Code repo (added on demand)
+#   claudecode - Anthropic's official Claude Code installer (installs to ~/.local)
+#   weblink - an app-grid launcher that opens the given URL in your browser, for
+#             services with no official Linux desktop app
+cat_comms=(
+    "Discord|flatpak|com.discordapp.Discord"
+    "Slack|flatpak|com.slack.Slack"
+    "Signal|flatpak|org.signal.Signal"
+    "BlueBubbles|flatpak|app.bluebubbles.BlueBubbles"
+)
+cat_media=(
+    "Spotify|flatpak|com.spotify.Client"
+    "VLC|flatpak|org.videolan.VLC"
+    "Jellyfin Media Player|flatpak|com.github.iwalton3.jellyfin-media-player"
+    "yt-dlp|dnf|yt-dlp"
+)
+cat_office=(
+    "ONLYOFFICE|flatpak|org.onlyoffice.desktopeditors"
+    "Evolution (mail/calendar)|flatpak|org.gnome.Evolution"
+    "Obsidian|flatpak|md.obsidian.Obsidian"
+)
+cat_utilities=(
+    "Fastfetch|dnf|fastfetch"
+    "OneDrive (community client from Fedora's repos)|dnf|onedrive"
+    "Wireshark|dnf|wireshark"
+    "Remmina (RDP client - counterpart to Windows App)|flatpak|org.remmina.Remmina"
+    "Raspberry Pi Imager|flatpak|org.raspberrypi.rpi-imager"
+    "Mission Center|flatpak|io.missioncenter.MissionCenter"
+    "Gear Lever (AppImages)|flatpak|it.mijorus.gearlever"
+    "Extension Manager|flatpak|com.mattjakeman.ExtensionManager"
+)
+cat_dev=(
+    "Visual Studio Code|vscode|code"
+    "Azure CLI|dnf|azure-cli"
+)
+# NOTE: com.adobe.Reader wraps Adobe's own Linux binary, which Adobe abandoned
+# around 2013 (last release 9.5.5) - the Flathub packaging is current, but the
+# app itself hasn't been patched in over a decade. Consider Papers/Evince
+# (already installed with GNOME) if that matters to you.
+cat_creative=(
+    "Adobe Acrobat Reader|flatpak|com.adobe.Reader"
+    "draw.io|flatpak|com.jgraph.drawio.desktop"
+)
+# Neither Claude nor ChatGPT has an official Linux desktop app (Flathub only has
+# third-party wrappers, which you'd be signing your accounts into), so those two
+# are launchers for the official web apps instead. Claude Code is the real CLI.
+cat_ai=(
+    "Claude (web app launcher)|weblink|https://claude.ai"
+    "Claude Code|claudecode|claude"
+    "ChatGPT (web app launcher)|weblink|https://chatgpt.com"
+)
+cat_others=(
+    "Steam|flatpak|com.valvesoftware.Steam"
+    "Bambu Studio|flatpak|com.bambulab.BambuStudio"
+)
+category_names=("Comms" "Media" "Office Apps" "Utilities" "Dev" "Creative" "Others" "AI")
+category_arrays=(cat_comms cat_media cat_office cat_utilities cat_dev cat_creative cat_others cat_ai)
+
+# Installed on every machine, whatever apps are picked. Shared by the install steps
+# below and --report, so the two can't drift apart. Quoted globs are passed to dnf as
+# patterns.
+base_packages=(git p7zip p7zip-plugins unrar)
+font_packages=(curl cabextract xorg-x11-font-utils fontconfig)
+fuse_packages=(fuse fuse-libs)
+amd_packages=(mesa-dri-drivers mesa-vulkan-drivers vulkan-loader mesa-libGLU)
+amd_freeworld_packages=(mesa-va-drivers-freeworld mesa-vdpau-drivers-freeworld)
+ffmpeg_packages=(ffmpeg-libs libva libva-utils)
+gstreamer_packages=(
+    "gstreamer1-plugins-bad-*"
+    "gstreamer1-plugins-good-*"
+    gstreamer1-plugins-base
+    gstreamer1-plugin-openh264
+    gstreamer1-libav
+    "lame*"
+)
+dnf_groups=(multimedia sound-and-video)
+gnome_packages=(gnome-tweaks pipx python3-gobject python3-dbus)
+gnome_extensions=(
+    background-logo@fedorahosted.org
+    Bluetooth-Battery-Meter@maniacx.github.com
+    blur-my-shell@aunetx
+    dash-to-panel@jderose9.github.com
+    just-perfection-desktop@just-perfection
+)
+#endregion
 
 #region Setup / safety
 if [[ $EUID -eq 0 ]]; then
@@ -92,6 +188,138 @@ if ! command -v dnf >/dev/null 2>&1; then
     echo "dnf not found - this script is written for Fedora." >&2
     exit 1
 fi
+#endregion
+
+#region Report (read-only - compares this machine with what setup would do)
+# There are no menus in a report, so the apps checked are the whole catalog (what
+# --install-all installs).
+if [[ $REPORT -eq 1 ]]; then
+    REPORT_ROWS=()
+    # report_row CATEGORY SETTING EXPECTED FOUND [OK] - OK (1/0) overrides EXPECTED == FOUND.
+    report_row() {
+        local ok="${5:-}"
+        [[ -z "$ok" ]] && { [[ "$3" == "$4" ]] && ok=1 || ok=0; }
+        REPORT_ROWS+=("$1"$'\t'"$2"$'\t'"$3"$'\t'"$4"$'\t'"$([[ $ok -eq 1 ]] && echo OK || echo MISMATCH)")
+    }
+    # Missing packages from a list (quoted globs are matched against installed names).
+    missing_packages() {
+        local pkg missing=()
+        for pkg in "$@"; do
+            if [[ "$pkg" == *"*"* ]]; then
+                [[ -n "$(rpm -qa "$pkg" 2>/dev/null)" ]] || missing+=("$pkg")
+            else
+                rpm -q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+            fi
+        done
+        echo "${missing[*]}"
+    }
+    report_packages() {
+        local category="$1" label="$2" missing
+        shift 2
+        missing=$(missing_packages "$@")
+        report_row "$category" "$label" "installed" "$([[ -z "$missing" ]] && echo installed || echo "missing: $missing")"
+    }
+    installed() { [[ $1 -eq 0 ]] && echo installed || echo missing; }
+
+    # Hostname
+    pretty=$(hostnamectl --pretty 2>/dev/null); static=$(hostnamectl --static 2>/dev/null)
+    if [[ -n "$MACHINE_NAME" ]]; then
+        slug=$(echo "$MACHINE_NAME" | tr '[:upper:]' '[:lower:]' | tr -d "'" | tr -cs 'a-z0-9' '-' | sed -E 's/^-+//; s/-+$//')
+        report_row "Hostname" "Pretty name" "$MACHINE_NAME" "${pretty:-(not set)}"
+        report_row "Hostname" "Static name" "$slug" "${static:-(not set)}"
+    else
+        case "$static" in fedora|localhost|localhost-live|localhost.localdomain|"") ok=0 ;; *) ok=1 ;; esac
+        report_row "Hostname" "Static name" "a name you chose (not Fedora's default)" "${static:-(not set)}" "$ok"
+    fi
+
+    # Repos and system packages
+    rpm -q rpmfusion-free-release >/dev/null 2>&1; report_row "Repos" "RPM Fusion free" "installed" "$(installed $?)"
+    rpm -q rpmfusion-nonfree-release >/dev/null 2>&1; report_row "Repos" "RPM Fusion nonfree" "installed" "$(installed $?)"
+    echo "Checking for updates (this can take a minute)..."
+    out=$(dnf check-update -q 2>/dev/null); rc=$?
+    if [[ $rc -eq 0 || $rc -eq 100 ]]; then
+        report_row "Update" "Pending package updates" "0" "$(grep -cE '^\S+\.\S+\s+\S+\s+\S+' <<< "$out" || true)"
+    else
+        report_row "Update" "Pending package updates" "0" "check failed"
+    fi
+    command -v needs-restarting >/dev/null 2>&1; report_row "Update" "needs-restarting (dnf-utils)" "installed" "$(installed $?)"
+
+    # Flatpak remotes
+    remotes=$(flatpak remote-list --columns=name 2>/dev/null)
+    grep -qx flathub <<< "$remotes"; report_row "Flatpak" "Flathub remote" "added" "$([[ $? -eq 0 ]] && echo added || echo missing)"
+    grep -qx fedora <<< "$remotes"; report_row "Flatpak" "Fedora's limited remote" "removed" "$([[ $? -eq 0 ]] && echo present || echo removed)"
+
+    # Apps
+    flatpaks=$(flatpak list --app --columns=application 2>/dev/null)
+    for i in "${!category_names[@]}"; do
+        apps_ref="${category_arrays[$i]}[@]"
+        for entry in "${!apps_ref}"; do
+            IFS='|' read -r name kind id <<< "$entry"
+            case "$kind" in
+                flatpak) grep -qx "$id" <<< "$flatpaks" ;;
+                dnf) rpm -q "$id" >/dev/null 2>&1 ;;
+                vscode) rpm -q code >/dev/null 2>&1 ;;
+                claudecode) command -v claude >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/claude" ]] ;;
+                weblink)
+                    app_name="${name%% (*}"
+                    slug=$(echo "$app_name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed -E 's/^-+//; s/-+$//')
+                    [[ -f "$HOME/.local/share/applications/$slug-web.desktop" ]] ;;
+            esac
+            report_row "${category_names[$i]}" "$name" "installed" "$(installed $?)"
+        done
+    done
+    if rpm -q wireshark >/dev/null 2>&1; then
+        id -nG "$USER" | grep -qw wireshark
+        report_row "Utilities" "$USER in the wireshark group" "yes" "$([[ $? -eq 0 ]] && echo yes || echo no)"
+    fi
+
+    # Always-installed packages
+    report_packages "Packages" "CLI and archive tools" "${base_packages[@]}"
+    report_packages "Packages" "Font tools + Microsoft core fonts" "${font_packages[@]}" msttcore-fonts-installer
+    report_packages "Packages" "AppImage support (FUSE)" "${fuse_packages[@]}"
+    report_packages "Packages" "AMD drivers + video acceleration" "${amd_packages[@]}" "${amd_freeworld_packages[@]}"
+    report_packages "Codecs" "Full ffmpeg (RPM Fusion)" ffmpeg "${ffmpeg_packages[@]}"
+    rpm -q ffmpeg-free >/dev/null 2>&1; report_row "Codecs" "ffmpeg-free (replaced by ffmpeg)" "removed" "$([[ $? -eq 0 ]] && echo installed || echo removed)"
+    report_packages "Codecs" "GStreamer plugins" "${gstreamer_packages[@]}"
+    groups_installed=$(dnf group list --installed 2>/dev/null)
+    for group in "${dnf_groups[@]}"; do
+        grep -qw -- "$group" <<< "$groups_installed"
+        report_row "Codecs" "dnf group '$group'" "installed" "$(installed $?)"
+    done
+
+    # GNOME
+    report_packages "GNOME" "GNOME Tweaks + pipx" "${gnome_packages[@]}"
+    PATH="$HOME/.local/bin:$PATH" command -v gnome-extensions-cli >/dev/null 2>&1
+    report_row "GNOME" "gnome-extensions-cli (pipx)" "installed" "$(installed $?)"
+    if command -v gnome-extensions >/dev/null 2>&1; then
+        extensions=$(gnome-extensions list 2>/dev/null)
+        for extension in "${gnome_extensions[@]}"; do
+            grep -qx "$extension" <<< "$extensions"
+            report_row "GNOME" "Extension $extension" "installed" "$(installed $?)"
+        done
+    fi
+
+    echo
+    {
+        printf 'Category\tSetting\tExpected\tFound\tStatus\n'
+        printf '%s\n' "${REPORT_ROWS[@]}"
+    } | column -t -s $'\t'
+    mismatches=0
+    for row in "${REPORT_ROWS[@]}"; do
+        IFS=$'\t' read -r cat setting expected found status <<< "$row"
+        if [[ "$status" == "MISMATCH" ]]; then
+            mismatches=$((mismatches + 1))
+            [[ $mismatches -eq 1 ]] && echo
+            echo " - [$cat] $setting: expected '$expected', found '$found'"
+        fi
+    done
+    echo
+    if [[ $mismatches -gt 0 ]]; then echo "$mismatches item(s) would change."; else echo "Everything already matches."; fi
+    exit 0
+fi
+#endregion
+
+#region sudo keep-alive
 
 # One password prompt up front, then keep sudo alive in the background for
 # the rest of the run instead of prompting repeatedly.
@@ -166,69 +394,7 @@ fi
 # Same categories, menu and keys as Setup-Windows.ps1 (and 01.Setup-Mac.py), so an
 # app lives in the same menu on every platform. Asked here - after the reboot
 # check above - so a fresh install that reboots mid-setup only asks once, and
-# everything after this runs unattended.
-#
-# Each entry is "Name|kind|id", where kind is:
-#   flatpak - installed from Flathub
-#   dnf     - installed from the Fedora/RPM Fusion repos
-#   vscode  - Microsoft's own VS Code repo (added on demand)
-#   claudecode - Anthropic's official Claude Code installer (installs to ~/.local)
-#   weblink - an app-grid launcher that opens the given URL in your browser, for
-#             services with no official Linux desktop app
-cat_comms=(
-    "Discord|flatpak|com.discordapp.Discord"
-    "Slack|flatpak|com.slack.Slack"
-    "Signal|flatpak|org.signal.Signal"
-    "BlueBubbles|flatpak|app.bluebubbles.BlueBubbles"
-)
-cat_media=(
-    "Spotify|flatpak|com.spotify.Client"
-    "VLC|flatpak|org.videolan.VLC"
-    "Jellyfin Media Player|flatpak|com.github.iwalton3.jellyfin-media-player"
-    "yt-dlp|dnf|yt-dlp"
-)
-cat_office=(
-    "ONLYOFFICE|flatpak|org.onlyoffice.desktopeditors"
-    "Evolution (mail/calendar)|flatpak|org.gnome.Evolution"
-    "Obsidian|flatpak|md.obsidian.Obsidian"
-)
-cat_utilities=(
-    "Fastfetch|dnf|fastfetch"
-    "OneDrive (community client from Fedora's repos)|dnf|onedrive"
-    "Wireshark|dnf|wireshark"
-    "Remmina (RDP client - counterpart to Windows App)|flatpak|org.remmina.Remmina"
-    "Raspberry Pi Imager|flatpak|org.raspberrypi.rpi-imager"
-    "Mission Center|flatpak|io.missioncenter.MissionCenter"
-    "Gear Lever (AppImages)|flatpak|it.mijorus.gearlever"
-    "Extension Manager|flatpak|com.mattjakeman.ExtensionManager"
-)
-cat_dev=(
-    "Visual Studio Code|vscode|code"
-    "Azure CLI|dnf|azure-cli"
-)
-# NOTE: com.adobe.Reader wraps Adobe's own Linux binary, which Adobe abandoned
-# around 2013 (last release 9.5.5) - the Flathub packaging is current, but the
-# app itself hasn't been patched in over a decade. Consider Papers/Evince
-# (already installed with GNOME) if that matters to you.
-cat_creative=(
-    "Adobe Acrobat Reader|flatpak|com.adobe.Reader"
-    "draw.io|flatpak|com.jgraph.drawio.desktop"
-)
-# Neither Claude nor ChatGPT has an official Linux desktop app (Flathub only has
-# third-party wrappers, which you'd be signing your accounts into), so those two
-# are launchers for the official web apps instead. Claude Code is the real CLI.
-cat_ai=(
-    "Claude (web app launcher)|weblink|https://claude.ai"
-    "Claude Code|claudecode|claude"
-    "ChatGPT (web app launcher)|weblink|https://chatgpt.com"
-)
-cat_others=(
-    "Steam|flatpak|com.valvesoftware.Steam"
-    "Bambu Studio|flatpak|com.bambulab.BambuStudio"
-)
-category_names=("Comms" "Media" "Office Apps" "Utilities" "Dev" "Creative" "Others" "AI")
-category_arrays=(cat_comms cat_media cat_office cat_utilities cat_dev cat_creative cat_others cat_ai)
-
+# everything after this runs unattended. The catalog itself is near the top.
 selected_apps=()
 
 # Appends the chosen entries of the array named $2 to selected_apps.
@@ -315,7 +481,7 @@ fi
 #endregion
 
 #region CLI tools / archive support (always installed) + selected dnf apps
-sudo dnf install -y git p7zip p7zip-plugins unrar
+sudo dnf install -y "${base_packages[@]}"
 [[ ${#selected_dnf[@]} -gt 0 ]] && sudo dnf install -y "${selected_dnf[@]}"
 
 # Packet capture as a normal user needs the wireshark group (takes effect after
@@ -372,7 +538,7 @@ fi
 #endregion
 
 #region Fonts
-sudo dnf install -y curl cabextract xorg-x11-font-utils fontconfig
+sudo dnf install -y "${font_packages[@]}"
 
 # --nodigest --nosignature is required here because this particular rpm is
 # unsigned (it's a self-extracting installer, not a normal RPM Fusion/Fedora
@@ -385,49 +551,41 @@ fi
 #endregion
 
 #region AppImage support (FUSE - used by Gear Lever and AppImages in general)
-sudo dnf install -y fuse fuse-libs
+sudo dnf install -y "${fuse_packages[@]}"
 #endregion
 
 #region AMD drivers + hardware video acceleration
-sudo dnf install -y mesa-dri-drivers mesa-vulkan-drivers vulkan-loader mesa-libGLU
-sudo dnf install -y mesa-va-drivers-freeworld mesa-vdpau-drivers-freeworld
+sudo dnf install -y "${amd_packages[@]}"
+sudo dnf install -y "${amd_freeworld_packages[@]}"
 #endregion
 
 #region Codecs
 # Replace the neutered ffmpeg with the full RPM Fusion build.
 sudo dnf swap -y ffmpeg-free ffmpeg --allowerasing
-sudo dnf install -y ffmpeg-libs libva libva-utils
+sudo dnf install -y "${ffmpeg_packages[@]}"
 
 # Quoting the globs (instead of the old backslash-escaped brace expansion)
 # so dnf gets the literal wildcard pattern without relying on bash not
 # matching a local file by coincidence.
-sudo dnf install -y \
-    "gstreamer1-plugins-bad-*" \
-    "gstreamer1-plugins-good-*" \
-    gstreamer1-plugins-base \
-    gstreamer1-plugin-openh264 \
-    gstreamer1-libav \
-    "lame*" \
-    --exclude=gstreamer1-plugins-bad-free-devel
+sudo dnf install -y "${gstreamer_packages[@]}" --exclude=gstreamer1-plugins-bad-free-devel
 
 # On dnf5, "group install" can report "no package changes" if the group's
 # packages are already present from the steps above - that's fine, it just
 # means there's nothing left to do.
-sudo dnf group install -y multimedia
-sudo dnf group install -y sound-and-video
+for group in "${dnf_groups[@]}"; do
+    sudo dnf group install -y "$group"
+done
 #endregion
 
 #region GNOME Tweaks + extensions
 # Preferences (button layout, clock, terminal, AirPlay, GNOME Software autostart)
 # live in 02.Configure-Fedora.sh - this region only installs things.
 if [[ $HAVE_DESKTOP_SESSION -eq 1 ]]; then
-    sudo dnf install -y gnome-tweaks
-
     # gnome-extensions-cli install (pip) fails on modern Fedora with
     # "externally-managed-environment" - pipx (with access to the
     # system PyGObject/dbus bindings it needs) is what the project itself
     # recommends instead.
-    sudo dnf install -y pipx python3-gobject python3-dbus
+    sudo dnf install -y "${gnome_packages[@]}"
     export PATH="$HOME/.local/bin:$PATH"
     if ! pipx list 2>/dev/null | grep -q gnome-extensions-cli; then
         pipx install --system-site-packages gnome-extensions-cli
@@ -437,11 +595,9 @@ if [[ $HAVE_DESKTOP_SESSION -eq 1 ]]; then
         # 307 is Dash to Dock's own extensions.gnome.org ID - installing it
         # by number as well as by UUID would just reinstall the same
         # extension a second time, so only one form is kept.
-        gnome-extensions-cli install background-logo@fedorahosted.org || true
-        gnome-extensions-cli install Bluetooth-Battery-Meter@maniacx.github.com || true
-        gnome-extensions-cli install blur-my-shell@aunetx || true
-        gnome-extensions-cli install dash-to-panel@jderose9.github.com || true
-        gnome-extensions-cli install just-perfection-desktop@just-perfection || true
+        for extension in "${gnome_extensions[@]}"; do
+            gnome-extensions-cli install "$extension" || true
+        done
         log "GNOME Extensions" "Gnome extensions installed - log out/in (or restart GNOME Shell) to activate it"
     fi
 else

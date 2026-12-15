@@ -20,6 +20,8 @@ Scripts for setting up, configuring, updating and hardening a Mac. They're numbe
 
 Run a script with `./01.Setup-Mac.py` (they're executable) or `python3 01.Setup-Mac.py`. Running a script with no options shows its help — nothing changes until you pass `--run` (or the script's own options).
 
+Every script that changes something also has **`--report`**: it compares this Mac with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing, doesn't ask for your password and doesn't prompt.
+
 ---
 
 ## 01.Setup-Mac.py — first-run setup
@@ -36,6 +38,7 @@ Gets a freshly installed Mac ready:
 ./01.Setup-Mac.py --run                                      # asks for everything
 ./01.Setup-Mac.py --install-all                              # no app menus - install every app
 ./01.Setup-Mac.py --machine-name "Tim's MacBook Pro" --install-all   # no prompts except your password
+./01.Setup-Mac.py --report                                   # what's missing - changes nothing
 ```
 
 | Option | What it does |
@@ -43,6 +46,7 @@ Gets a freshly installed Mac ready:
 | `--run` | Runs setup, asking for anything not given on the command line. Not needed when `--machine-name` or `--install-all` is given. |
 | `--machine-name NAME` | Sets the computer name, even if the Mac was renamed before. Without it, you're only asked while the Mac still has its factory name (e.g. "Tim's MacBook Pro"). The friendly name is used as typed; the network host name gets a cleaned-up version (`tims-macbook-pro`). |
 | `--install-all` | Skips the app menus and installs every app in every category. |
+| `--report` | Checks the computer name, the Xcode Command Line Tools, Homebrew and **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too). Add `--machine-name` to check a specific name. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
 
@@ -67,12 +71,14 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 ./02.Configure-Mac.py --run                        # asks whether to redirect folders (Enter = no)
 ./02.Configure-Mac.py --cloudstorage 'OneDrive'    # redirect into OneDrive without asking
 ./02.Configure-Mac.py --cloudstorage None          # skip redirection without asking
+./02.Configure-Mac.py --report                      # which settings would change - changes nothing
 ```
 
 | Option | What it does |
 |---|---|
 | `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
 | `--cloudstorage NAME` | `'OneDrive'`, `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`onedrive`, `icloud` work). Also accepted as `--cloud-storage`. |
+| `--report` | Compares every setting, file and Terminal profile with what the script would set. Folder redirection is only compared when you also give `--cloudstorage NAME`. Also counts the `.DS_Store` files the run would delete. |
 
 **About folder redirection:**
 - The provider's app must already be installed, signed in and synced. If its folder isn't found, redirection is skipped with a message rather than moving files into a folder that doesn't sync.
@@ -95,7 +101,10 @@ Updates everything in one go:
 
 ```bash
 ./04.Update-Mac.py --run
+./04.Update-Mac.py --report    # how many updates are pending - installs nothing
 ```
+
+`--report` uses Homebrew's last-downloaded package list (refreshing it would change files), so run `brew update` first if you want an up-to-the-minute count.
 
 > **The Mac restarts automatically** if a macOS update needs it — save your work first.
 
