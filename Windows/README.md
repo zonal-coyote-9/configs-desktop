@@ -36,7 +36,7 @@ Every script also has **`-Report`**: it compares this PC with what the script wo
 ## 01.Setup-Windows.ps1 — first-run setup
 
 1. Offers to rename the PC (see `-MachineName` below). Renaming needs an Administrator shell and takes effect after a restart.
-2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Dev, Creative, Others and AI — then installs them with `winget`. Any failures are reported as warnings.
+2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others and AI — then installs them with `winget`. Any failures are reported as warnings.
 3. Runs some environment-specific steps (see the note below).
 
 ```powershell

@@ -29,7 +29,7 @@ Every script that changes something also has **`--report`**: it compares this Ma
 Gets a freshly installed Mac ready:
 
 1. Sets the computer name (see `--machine-name` below).
-2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Dev, Creative, Others, AI, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
+2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
 3. Installs the Xcode Command Line Tools (a system dialog appears; click through it).
 4. Installs Homebrew and adds it to your shell's `PATH`.
 5. Installs the apps you picked with Homebrew, or the Mac App Store for App Store apps. `mas` (the App Store command-line tool) is installed automatically if you picked any App Store apps. Any failures are listed at the end.

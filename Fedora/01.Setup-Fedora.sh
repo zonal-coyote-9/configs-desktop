@@ -119,6 +119,13 @@ cat_utilities=(
     "Gear Lever (AppImages)|flatpak|it.mijorus.gearlever"
     "Extension Manager|flatpak|com.mattjakeman.ExtensionManager"
 )
+# Proton Drive has no Linux sync app yet (Proton says one is in development), so it's a
+# launcher for the web app until then. The OneDrive client is the community-maintained
+# one from Fedora's repos (abraunegg/onedrive) - Microsoft doesn't make one for Linux.
+cat_cloud=(
+    "Proton Drive (web app launcher)|weblink|https://drive.proton.me"
+    "OneDrive (community client from Fedora's repos)|dnf|onedrive"
+)
 cat_dev=(
     "Visual Studio Code|vscode|code"
     "Azure CLI|dnf|azure-cli"
@@ -143,8 +150,8 @@ cat_others=(
     "Steam|flatpak|com.valvesoftware.Steam"
     "Bambu Studio|flatpak|com.bambulab.BambuStudio"
 )
-category_names=("Comms" "Media" "Office Apps" "Utilities" "Dev" "Creative" "Others" "AI")
-category_arrays=(cat_comms cat_media cat_office cat_utilities cat_dev cat_creative cat_others cat_ai)
+category_names=("Comms" "Media" "Office Apps" "Utilities" "Cloud Storage" "Dev" "Creative" "Others" "AI")
+category_arrays=(cat_comms cat_media cat_office cat_utilities cat_cloud cat_dev cat_creative cat_others cat_ai)
 
 # Installed on every machine, whatever apps are picked. Shared by the install steps
 # below and --report, so the two can't drift apart. Quoted globs are passed to dnf as

@@ -98,7 +98,6 @@ $categories = @(
             [pscustomobject]@{ Name = 'Fastfetch'; Id = 'Fastfetch-cli.Fastfetch' }
             [pscustomobject]@{ Name = 'Media Controls for Command Palette'; Id = 'JiriPolasek.MediaControlsforCommandPalette' }
             [pscustomobject]@{ Name = 'Proton Pass'; Id = 'Proton.ProtonPass' }
-            [pscustomobject]@{ Name = 'Proton Drive'; Id = 'Proton.ProtonDrive' }
             [pscustomobject]@{ Name = 'Proton Mail Bridge'; Id = 'Proton.ProtonMailBridge' }
             [pscustomobject]@{ Name = 'Ubiquiti WiFi Man Desktop'; Id = 'Ubiquiti.WiFimanDesktop' }
             [pscustomobject]@{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal' }
@@ -108,6 +107,13 @@ $categories = @(
             [pscustomobject]@{ Name = '7-Zip'; Id = '7zip.7zip' }
             [pscustomobject]@{ Name = 'balenaEtcher'; Id = 'Balena.Etcher' }
             [pscustomobject]@{ Name = 'Raspberry Pi Imager'; Id = 'RaspberryPiFoundation.RaspberryPiImager' }
+        )
+    },
+    [pscustomobject]@{
+        Name = 'Cloud Storage'
+        Apps = @(
+            [pscustomobject]@{ Name = 'Proton Drive'; Id = 'Proton.ProtonDrive' }
+            [pscustomobject]@{ Name = 'OneDrive'; Id = 'Microsoft.OneDrive' }
         )
     },
     [pscustomobject]@{

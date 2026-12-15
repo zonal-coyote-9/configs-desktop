@@ -73,7 +73,6 @@ CATEGORIES = [
     ("Utilities", [
         App("Fastfetch", "formula", "fastfetch"),
         App("Proton Pass", "cask", "proton-pass"),
-        App("Proton Drive", "cask", "proton-drive"),  # needed by 02.Configure-Mac.py --cloudstorage 'Proton Drive'
         App("Proton Mail Bridge", "cask", "proton-mail-bridge"),
         App("Wireshark", "cask", "wireshark-app"),  # plain "wireshark" is the CLI-only formula
         App("Windows App", "mas", "1295203466"),
@@ -87,6 +86,10 @@ CATEGORIES = [
         App("New File Menu", "mas", "1064959555"),
         App("Smartcard Utility", "mas", "1444710309"),
         App("Controller for HomeKit", "mas", "1198176727"),
+    ]),
+    ("Cloud Storage", [
+        App("Proton Drive", "cask", "proton-drive"),  # needed by 02.Configure-Mac.py --cloudstorage 'Proton Drive'
+        App("OneDrive", "cask", "onedrive"),
     ]),
     ("Dev", [
         App("PowerShell", "formula", "powershell"),
