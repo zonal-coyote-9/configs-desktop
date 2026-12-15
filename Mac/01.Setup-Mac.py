@@ -33,7 +33,7 @@ def start_sudo_keepalive():
 
 
 DEFAULT_NAME_PATTERN = re.compile(
-    r".+[’']s (MacBook( Air| Pro)?|iMac|Mac mini|Mac Pro|Mac Studio|Mac)$", re.IGNORECASE
+    r".+[’']s (MacBook( Air| Pro| Neo)?|iMac|Mac mini|Mac Pro|Mac Studio|Mac)$", re.IGNORECASE
 )
 
 BREW_INSTALL_SCRIPT_URL = "https://raw.githubusercontent.com/Homebrew/install/master/install.sh"
