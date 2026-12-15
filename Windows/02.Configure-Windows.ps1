@@ -20,10 +20,9 @@
     Apply the settings, asking about cloud storage unless -CloudStorage is given.
 
 .PARAMETER CloudStorage
-    Move Desktop/Documents/Downloads into this provider's sync folder: 'OneDrive',
-    'Proton Drive', 'iCloud Drive', or 'None' to skip. Case and spacing don't matter. If
-    omitted, you're asked. The provider's app must already be installed, signed in and
-    syncing.
+    Move Desktop/Documents/Downloads into this provider's sync folder: 'Proton Drive',
+    'iCloud Drive', or 'None' to skip. Case and spacing don't matter. If omitted, you're
+    asked. The provider's app must already be installed, signed in and syncing.
 
 .PARAMETER Report
     Compare every setting with what this script would set, without changing anything.
@@ -34,11 +33,11 @@
     Applies the settings and asks whether to move folders into cloud storage.
 
 .EXAMPLE
-    .\02.Configure-Windows.ps1 -CloudStorage OneDrive
-    Applies the settings and moves the folders into OneDrive without asking.
+    .\02.Configure-Windows.ps1 -CloudStorage 'Proton Drive'
+    Applies the settings and moves the folders into Proton Drive without asking.
 
 .EXAMPLE
-    .\02.Configure-Windows.ps1 -Report -CloudStorage OneDrive
+    .\02.Configure-Windows.ps1 -Report -CloudStorage 'Proton Drive'
     Shows which settings, and which folders, would change - changes nothing.
 #>
 
@@ -56,9 +55,9 @@ if (-not ($Run -or $Report -or $PSBoundParameters.ContainsKey('CloudStorage'))) 
 
 #region Cloud storage folder redirection
 # Same providers, layout and rules as Mac/02.Configure-Mac.py, so the cloud folders look the
-# same from every machine. Downloads isn't one of OneDrive's standard backed-up folders, so
-# it goes inside Documents. Id is each folder's Windows known-folder GUID.
-$CloudProviders = 'OneDrive', 'Proton Drive', 'iCloud Drive'
+# same from every machine (Downloads goes inside Documents, as it did in earlier versions, so
+# existing cloud folders stay put). Id is each folder's Windows known-folder GUID.
+$CloudProviders = 'Proton Drive', 'iCloud Drive'
 $Redirections = @(
     [pscustomobject]@{ Name = 'Desktop'; Id = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641'; CloudPath = 'Desktop' }
     [pscustomobject]@{ Name = 'Documents'; Id = 'FDD39AD0-238F-46AF-ADB4-6C85480369C7'; CloudPath = 'Documents' }
@@ -66,14 +65,14 @@ $Redirections = @(
 )
 
 function ConvertTo-CloudProvider([string]$Value) {
-    # Loose match, like the Mac script: 'onedrive', 'OneDrive', 'proton', 'icloud', 'none'...
+    # Loose match, like the Mac script: 'Proton Drive', 'protondrive', 'proton', 'icloud', 'none'...
     $key = ($Value -replace '[\s-]', '').ToLowerInvariant()
     if ($key -in 'none', 'skip', 'no') { return $null }
     foreach ($provider in $CloudProviders) {
         $name = ($provider -replace '\s', '').ToLowerInvariant()
         if ($key -eq $name -or $key -eq ($name -replace 'drive$', '')) { return $provider }
     }
-    throw "Unknown cloud storage '$Value' - use 'OneDrive', 'Proton Drive', 'iCloud Drive' or 'None'."
+    throw "Unknown cloud storage '$Value' - use 'Proton Drive', 'iCloud Drive' or 'None'."
 }
 
 function Read-CloudProvider {
@@ -96,7 +95,6 @@ function Find-CloudRoot([string]$Provider) {
     # really being synced for you - not one left behind by an app that's gone.
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $keyPattern = switch ($Provider) {
-        'OneDrive' { '^OneDrive!' }
         'Proton Drive' { '^ProtonDrive!' }
         'iCloud Drive' { '^iCloud' }
     }
@@ -107,10 +105,9 @@ function Find-CloudRoot([string]$Provider) {
             [pscustomobject]@{ Key = $key.PSChildName; Path = $path }
         }
     }
-    # Prefer OneDrive's personal account and Proton Drive's "My files" over work accounts
-    # and Proton's "Other computers" backups.
+    # Prefer Proton Drive's "My files" over its "Other computers" backups.
     $best = $roots | Sort-Object {
-        if ($_.Key -match '!Personal\|' -or $_.Path -match '\\My files$') { 0 }
+        if ($_.Path -match '\\My files$') { 0 }
         elseif ($_.Path -match '\\Other computers\\') { 2 }
         else { 1 }
     } | Select-Object -First 1

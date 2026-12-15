@@ -21,75 +21,31 @@ print_usage() {
     echo "  Applies GNOME preferences (window buttons, 24-hour clock, Ptyxis opacity and"
     echo "  One Half Dark palette), installs the shared shell prompt to ~/.bashrc.d,"
     echo "  stops GNOME Software autostarting, and enables AirPlay speaker discovery."
-    echo "  Optionally moves Desktop/Documents/Downloads into OneDrive so they sync."
     echo "  Run as your normal user from a terminal inside your GNOME session."
-    echo "  --run                Apply the settings, asking about cloud storage unless"
-    echo "                       --cloudstorage is given."
-    echo "  --cloudstorage NAME  'OneDrive', or 'None' to skip. Moves Desktop/Documents/"
-    echo "                       Downloads into OneDrive's sync folder (same layout as the"
-    echo "                       Mac and Windows scripts). Implies --run."
+    echo "  --run                Apply the settings."
     echo "  --report             Compare every setting with what this script would set,"
-    echo "                       without changing anything. Folder redirection is only"
-    echo "                       checked when --cloudstorage is given too."
+    echo "                       without changing anything."
     echo "  -h, --help           Show this help. Running with no options also shows it."
 }
 
-# Same option as 02.Configure-Mac.py --cloudstorage. OneDrive is the only provider here:
-# OneDrive, Proton Drive and iCloud Drive have no official Linux apps, and Fedora's own
-# repos carry a community OneDrive client (the 'onedrive' package, offered by
-# 01.Setup-Fedora.sh). Accepts any case and spacing, like the Mac script.
-CLOUD_PROVIDERS=("OneDrive")
-parse_cloud_provider() {
-    local key
-    key=$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -d ' -')
-    case "$key" in
-        none|skip|no) CLOUD_PROVIDER="" ;;
-        onedrive|one) CLOUD_PROVIDER="OneDrive" ;;
-        *) echo "Unknown cloud storage '$1' - use 'OneDrive' or 'None'." >&2; exit 1 ;;
-    esac
-}
-
-# Moves Desktop/Documents/Downloads into the cloud sync folder and leaves symlinks behind,
-# exactly like 02.Configure-Mac.py, with the same layout in the cloud (Downloads goes
-# inside Documents, since it isn't one of OneDrive's standard folders).
-REDIRECTIONS=(
-    "Desktop|Desktop"
-    "Documents|Documents"
-    "Downloads|Documents/Downloads"
-)
-
-# The OneDrive client's sync folder, or nothing if it isn't set up yet. It counts as set
-# up once you've signed in (the client has saved a refresh token) and the folder exists.
-find_cloud_root() {
-    local config_dir="$HOME/.config/onedrive" sync_dir
-    [[ -f "$config_dir/refresh_token" ]] || return 0
-    sync_dir=$(sed -n 's/^[[:space:]]*sync_dir[[:space:]]*=[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' \
-        "$config_dir/config" 2>/dev/null | tail -n 1)
-    sync_dir=${sync_dir:-~/OneDrive}
-    sync_dir=${sync_dir/#\~/$HOME}
-    [[ -d "$sync_dir" ]] && echo "$sync_dir"
-}
+# No cloud-folder redirection here (unlike the Mac and Windows scripts): Proton Drive has no
+# Linux sync app yet. Add it back, the same way as 02.Configure-Mac.py, once it does.
 
 RUN=0
 REPORT=0
-CLOUD_PROVIDER_GIVEN=0
-CLOUD_PROVIDER=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --run|--Run) RUN=1 ;;
         --report|--Report) REPORT=1 ;;
-        --cloudstorage|--cloud-storage)
-            [[ $# -ge 2 ]] || { echo "$1 needs a value: 'OneDrive' or 'None'." >&2; exit 1; }
-            parse_cloud_provider "$2"; CLOUD_PROVIDER_GIVEN=1; RUN=1; shift ;;
-        --cloudstorage=*|--cloud-storage=*)
-            parse_cloud_provider "${1#*=}"; CLOUD_PROVIDER_GIVEN=1; RUN=1 ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1 (run with --help)" >&2; exit 1 ;;
     esac
     shift
 done
-# --cloudstorage on its own implies --run; with --report it only says what to compare.
-[[ $REPORT -eq 1 ]] && RUN=0
+if [[ $RUN -eq 1 && $REPORT -eq 1 ]]; then
+    echo "--run and --report can't be combined - pick one." >&2
+    exit 1
+fi
 if [[ $RUN -eq 0 && $REPORT -eq 0 ]]; then
     print_usage
     exit 0
@@ -110,27 +66,6 @@ if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -z "${XDG_CURRENT_DESKTOP:-}" ]]; th
     exit 1
 fi
 
-# Asked up front, before the sudo prompt and the slower steps, so the rest runs unattended.
-if [[ $CLOUD_PROVIDER_GIVEN -eq 0 && $REPORT -eq 0 ]]; then
-    while true; do
-        echo
-        echo "Redirect Desktop/Documents/Downloads into cloud storage?"
-        echo "  0) None - leave the folders where they are"
-        for i in "${!CLOUD_PROVIDERS[@]}"; do
-            echo "  $((i + 1))) ${CLOUD_PROVIDERS[$i]}"
-        done
-        read -rp "Choice [0]: " choice
-        choice=${choice:-0}
-        if [[ "$choice" == "0" ]]; then
-            CLOUD_PROVIDER=""
-            break
-        elif [[ "$choice" =~ ^[0-9]+$ ]] && (( 10#$choice >= 1 && 10#$choice <= ${#CLOUD_PROVIDERS[@]} )); then
-            CLOUD_PROVIDER="${CLOUD_PROVIDERS[$((10#$choice - 1))]}"
-            break
-        fi
-        echo "Invalid selection: '$choice'." >&2
-    done
-fi
 #endregion
 
 #region Report (read-only - compares each setting with what this script would set)
@@ -182,24 +117,6 @@ if [[ $REPORT -eq 1 ]]; then
     elif [[ -f "$HOME/.config/pipewire/pipewire.conf.d/50-raop-discover.conf" ]]; then airplay="enabled (per-user drop-in)"
     else airplay="disabled"; fi
     report_row "AirPlay" "Speaker discovery" "enabled" "$airplay" "$([[ "$airplay" == enabled* ]] && echo 1 || echo 0)"
-
-    if [[ -n "$CLOUD_PROVIDER" ]]; then
-        cloud_root=$(find_cloud_root)
-        if [[ -z "$cloud_root" ]]; then
-            report_row "Cloud storage" "OneDrive sync folder" "found" "not set up yet"
-        else
-            for entry in "${REDIRECTIONS[@]}"; do
-                name="${entry%%|*}"; target="$cloud_root/${entry#*|}"; local_dir="$HOME/$name"
-                if [[ -L "$local_dir" ]]; then found="link to $(readlink "$local_dir")"
-                elif [[ -d "$local_dir" ]]; then found="local folder"
-                else found="missing"; fi
-                report_row "Cloud storage" "~/$name" "link to ${target/#$HOME/~}" "${found/$HOME/~}" \
-                    "$([[ -L "$local_dir" && "$(readlink -f "$local_dir")" == "$(readlink -f "$target")" ]] && echo 1 || echo 0)"
-            done
-        fi
-    else
-        echo "Folder redirection not checked - add --cloudstorage OneDrive to compare it too."
-    fi
 
     echo
     {
@@ -332,63 +249,6 @@ fi
 systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null \
     && log "AirPlay" "Audio services restarted - AirPlay speakers should now appear in Sound settings" \
     || log "AirPlay" "Couldn't restart audio services - takes effect at next login"
-#endregion
-
-#region Cloud storage folder redirection
-# REDIRECTIONS and find_cloud_root are defined near the top, next to --cloudstorage.
-redirect_folder() {
-    local local_dir="$HOME/$1" cloud_dir="$2/$3" item dest
-    local -a items remaining
-
-    if [[ -L "$local_dir" ]]; then
-        log "Cloud storage" "$local_dir is already a symlink, skipping"
-        return
-    fi
-    mkdir -p "$cloud_dir"
-
-    if [[ -d "$local_dir" ]]; then
-        shopt -s dotglob nullglob
-        items=("$local_dir"/*)
-        log "Cloud storage" "Moving ${#items[@]} item(s) from $local_dir to $cloud_dir"
-        for item in "${items[@]}"; do
-            dest="$cloud_dir/$(basename "$item")"
-            if [[ -e "$dest" || -L "$dest" ]]; then
-                echo "Skipping $(basename "$item"): already exists at $dest" >&2
-                continue
-            fi
-            mv "$item" "$dest"
-        done
-        remaining=("$local_dir"/*)
-        shopt -u dotglob nullglob
-        if [[ ${#remaining[@]} -gt 0 ]]; then
-            echo "Refusing to remove $local_dir: ${#remaining[@]} item(s) could not be moved (name conflicts with the cloud folder)" >&2
-            return
-        fi
-        rmdir "$local_dir"
-    elif [[ -e "$local_dir" ]]; then
-        echo "$local_dir exists but isn't a directory, skipping" >&2
-        return
-    fi
-
-    ln -s "$cloud_dir" "$local_dir"
-    log "Cloud storage" "Linked $local_dir -> $cloud_dir"
-}
-
-if [[ -z "$CLOUD_PROVIDER" ]]; then
-    log "Cloud storage" "Folder redirection skipped"
-else
-    cloud_root=$(find_cloud_root)
-    if [[ -z "$cloud_root" ]]; then
-        # Moving files into a folder the client isn't syncing would strand them locally
-        # under a misleading name, so wait until it's really set up.
-        log "Cloud storage" "OneDrive isn't set up yet - install the 'onedrive' package, run 'onedrive' once to sign in, start syncing with 'systemctl --user enable --now onedrive', then re-run with --cloudstorage OneDrive"
-    else
-        log "Cloud storage" "Redirecting into OneDrive at $cloud_root"
-        for entry in "${REDIRECTIONS[@]}"; do
-            redirect_folder "${entry%%|*}" "$cloud_root" "${entry#*|}"
-        done
-    fi
-fi
 #endregion
 
 echo

@@ -52,12 +52,12 @@ Every script also has **`-Report`**: it compares this PC with what the script wo
 | `-Run` | Runs setup, asking for anything not given on the command line. Not needed when `-MachineName` or `-InstallAll` is given. |
 | `-MachineName NAME` | Renames the PC, even if it was renamed before (letters, digits, hyphens; max 15 characters). Without it, you're only asked while the PC still has its default `DESKTOP-XXXXXXX` / `LAPTOP-XXXXXXX` name. |
 | `-InstallAll` | Skips the app menus and installs every app in every category. |
-| `-SkipPostInstallSteps` | Stops after the app installs, skipping the environment-specific steps below. |
-| `-Report` | Changes nothing. Checks the computer name, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too) and, unless `-SkipPostInstallSteps` is given, the Windows Terminal settings link. Doesn't need Administrator. Faster if the `Microsoft.WinGet.Client` PowerShell module is installed; otherwise it asks winget about each app in turn. |
+| `-SkipPostInstallSteps` | Stops after the app installs, skipping the Terminal settings link below. |
+| `-Report` | Changes nothing. Checks the computer name, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too) and, unless `-SkipPostInstallSteps` is given, the Windows Terminal settings link into Proton Drive. Doesn't need Administrator. Faster if the `Microsoft.WinGet.Client` PowerShell module is installed; otherwise it asks winget about each app in turn. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
 
-> **Environment-specific steps:** after the apps, the script runs a Windows Terminal setup script and imports a CA certificate from folders *outside* this repo (`..\..\Apps\Terminal\Win\TermSetup.ps1` and `..\..\Tech\PKI\NativemodeIssuingCA.cer`). It also installs DoD certificates by running a script downloaded from GitHub, and maps `S:` to `\\ds.nativehome.net\dfs`. These suit the author's own home network. On any other machine, use `-SkipPostInstallSteps`.
+> **Post-install step:** after the apps, the script runs [Terminal/TermSetup.ps1](Terminal/TermSetup.ps1), which links Windows Terminal's settings into your Proton Drive so they sync between machines. Proton Drive must be installed, signed in and syncing first — if it isn't, that step stops with a message. Use `-SkipPostInstallSteps` to leave it out.
 
 When it finishes, run `02.Configure-Windows.ps1 -Run`.
 
@@ -76,7 +76,7 @@ Applies preferences for your account (no Administrator rights needed):
 
 ```powershell
 .\02.Configure-Windows.ps1 -Run                         # asks whether to redirect folders (Enter = no)
-.\02.Configure-Windows.ps1 -CloudStorage OneDrive       # redirect into OneDrive without asking
+.\02.Configure-Windows.ps1 -CloudStorage 'Proton Drive' # redirect into Proton Drive without asking
 .\02.Configure-Windows.ps1 -CloudStorage None           # skip redirection without asking
 .\02.Configure-Windows.ps1 -Report                      # which settings would change - changes nothing
 ```
@@ -84,15 +84,16 @@ Applies preferences for your account (no Administrator rights needed):
 | Parameter | What it does |
 |---|---|
 | `-Run` | Applies the settings, asking about folder redirection. Not needed when `-CloudStorage` is given. |
-| `-CloudStorage NAME` | `'OneDrive'`, `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`onedrive`, `icloud` work). |
+| `-CloudStorage NAME` | `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`proton`, `icloud` work). |
 | `-Report` | Compares every setting with what the script would set: time format, file extensions, the PowerShell profiles and the Terminal colour scheme and font (from PowerShell 7). Folder redirection is only compared when you also give `-CloudStorage NAME`. |
 
 **About folder redirection:**
 - The provider's app must already be installed, signed in and synced. The script only uses a sync folder that the app has registered with Windows, so a folder left behind by an uninstalled app isn't used. If none is found, redirection is skipped with a message.
-- It uses the same layout as the Mac: `Desktop`, `Documents`, and `Documents\Downloads` in the cloud (OneDrive doesn't back up a top-level Downloads folder).
+- It uses the same layout as the Mac: `Desktop`, `Documents`, and `Documents\Downloads` in the cloud.
 - Folders are moved the way Windows itself does it (the same setting as a folder's Properties › Location tab), not with links.
 - A file that already exists in the cloud folder is never overwritten. If anything can't be moved, that folder stays where it is, with those files still inside.
 - A folder that's already somewhere other than its default location (for example in another provider's sync folder) is skipped, so files are never pulled out of another sync folder. To move it, first use **Restore Default** on its Properties › Location tab, then re-run.
+- Windows' built-in OneDrive often backs up Desktop and Documents by redirecting them into OneDrive, so they'd be skipped for that reason. Turn that off first in OneDrive's settings (**Sync and back up › Manage back up**), which moves them back to their default locations.
 
 Sign out and back in to see the changes everywhere.
 
@@ -210,7 +211,7 @@ Windows Terminal and PowerShell configuration — not run directly:
 
 | File | What it is |
 |---|---|
-| `TermSetup.ps1` | Replaces Windows Terminal's settings folder with a link to `%OneDriveConsumer%\Apps\Terminal\Win`, so Terminal settings sync through OneDrive. Called automatically by `01.Setup-Windows.ps1`; to run it yourself, use `.\TermSetup.ps1 -Run` (`-Report` shows whether it's already linked, changing nothing). **It deletes the existing settings folder first** — only run it once OneDrive is installed and syncing. |
+| `TermSetup.ps1` | Replaces Windows Terminal's settings folder with a link to `Apps\Terminal\Win` in your Proton Drive "My files" folder, so Terminal settings sync through Proton Drive. Run automatically by `01.Setup-Windows.ps1`; to run it yourself, use `.\TermSetup.ps1 -Run` (`-Report` shows whether it's already linked, changing nothing). On the first machine, where that folder doesn't exist in Proton Drive yet, your current settings are copied there first. On later machines, **that machine's own Terminal settings are replaced** by the synced ones. Proton Drive must be installed, signed in and syncing. |
 | `settings.json`, `state.json`, `elevated-state.json`, `Microsoft_logo_azure.png` | Windows Terminal settings and assets. |
 | `Microsoft.PowerShell_profile.ps1` | Prompt in the form `user@host\|HH:mm:ss\|MM/dd/yy C:\full\path >` (the same on all three platforms), folder and file colours to match `ls` on Mac and Fedora, and an `ls` that accepts Unix flags such as `ls -al`. Installed by `02.Configure-Windows.ps1`. It also loads the author's work tools from `C:\Tools` and `C:\CeiseData`, but only on machines where they exist. |
 | `MyFunctions.ps1` | `Get-ExternalIP` (shows your public IP address). It also tries to load function files from a `Functions\` folder that isn't part of this repo, so those lines fail unless you provide the files. |
@@ -258,4 +259,4 @@ Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desk
 & $script -Run
 ```
 
-`01.Setup-Windows.ps1` uses `-SkipPostInstallSteps` to skip machine-specific steps that depend on files and network locations outside this repository. `TermSetup.ps1` replaces the Windows Terminal settings folder; only run it after OneDrive is installed and syncing.
+`01.Setup-Windows.ps1` uses `-SkipPostInstallSteps` here because a single downloaded script can't reach `Terminal\TermSetup.ps1` next to it. `TermSetup.ps1` replaces the Windows Terminal settings folder; only run it after Proton Drive is installed and syncing.

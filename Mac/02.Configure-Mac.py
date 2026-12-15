@@ -559,11 +559,11 @@ def configure_terminal():
 # or you're asked (Enter = skip).
 # ---------------------------------------------------------------------------
 
-CLOUD_PROVIDERS = ["OneDrive", "Proton Drive", "iCloud Drive"]
+CLOUD_PROVIDERS = ["Proton Drive", "iCloud Drive"]
 
-# local folder name -> path relative to the cloud storage root.
-# Downloads isn't one of OneDrive's standard synced folders, so it lives
-# nested under Documents in the cloud instead of being a top-level folder.
+# local folder name -> path relative to the cloud storage root. Downloads lives
+# inside Documents in the cloud - the same layout as the Windows script, and as
+# folders redirected by earlier versions, so existing cloud folders stay put.
 REDIRECTIONS = {
     "Desktop": "Desktop",
     "Documents": "Documents",
@@ -572,7 +572,7 @@ REDIRECTIONS = {
 
 
 def parse_cloud_provider(value):
-    """Match --cloudstorage loosely: 'onedrive', 'OneDrive', 'proton', 'icloud', 'none'..."""
+    """Match --cloudstorage loosely: 'Proton Drive', 'protondrive', 'proton', 'icloud', 'none'..."""
     key = value.lower().replace(" ", "").replace("-", "")
     if key in ("none", "skip", "no"):
         return None
@@ -601,14 +601,8 @@ def prompt_for_provider():
 def find_cloud_root(provider, home):
     """The provider's local sync folder, or None if it isn't there (app not installed/signed in)."""
     cloud_storage = home / "Library" / "CloudStorage"
-    if provider == "OneDrive":
-        # Current OneDrive syncs to ~/Library/CloudStorage/OneDrive-Personal (or
-        # OneDrive-<Company>); older versions used ~/OneDrive.
-        candidates = [cloud_storage / "OneDrive-Personal", home / "OneDrive",
-                      home / "OneDrive - Personal"]
-        if cloud_storage.exists():
-            candidates += sorted(cloud_storage.glob("OneDrive-*"))
-    elif provider == "Proton Drive":
+    if provider == "Proton Drive":
+        # Current versions sync to ~/Library/CloudStorage/ProtonDrive-<account>-folder.
         candidates = [cloud_storage / "ProtonDrive", cloud_storage / "Proton Drive", home / "Proton Drive"]
         if cloud_storage.exists():
             candidates += sorted(cloud_storage.glob("*Proton*"))
@@ -621,6 +615,29 @@ def find_cloud_root(provider, home):
     return None
 
 
+PRIVACY_HINT = ("give your terminal app access in System Settings > Privacy & Security > "
+                "Files and Folders (or Full Disk Access), then re-run")
+
+
+def _acl_entries(path):
+    """The folder's access-control entries, e.g. ['group:everyone deny delete'].
+
+    macOS puts that one on ~/Desktop and ~/Documents so they can't be deleted by accident -
+    it has to come off before the folder can be replaced with a link."""
+    result = subprocess.run(["/bin/ls", "-led", str(path)], capture_output=True, text=True)
+    entries = []
+    for line in result.stdout.splitlines()[1:]:
+        number, _, entry = line.strip().partition(": ")
+        if number.isdigit() and entry:
+            entries.append(entry)
+    return entries
+
+
+def _restore_acl(path, entries):
+    for entry in entries:
+        subprocess.run(["chmod", "+a", entry, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def redirect_folder(name, cloud_relative_path, home, cloud_root):
     local = home / name
     cloud = cloud_root / cloud_relative_path
@@ -629,7 +646,10 @@ def redirect_folder(name, cloud_relative_path, home, cloud_root):
         if local.is_symlink():
             found = f"link to {os.readlink(local)}"
         elif local.is_dir():
-            found = f"local folder ({sum(1 for _ in local.iterdir())} items)"
+            try:
+                found = f"local folder ({sum(1 for _ in local.iterdir())} items)"
+            except PermissionError:
+                found = "local folder (can't read it - " + PRIVACY_HINT.split(", then")[0] + ")"
         else:
             found = "missing" if not local.exists() else "not a folder"
         found = found.replace(str(home), "~")
@@ -640,36 +660,65 @@ def redirect_folder(name, cloud_relative_path, home, cloud_root):
     if local.is_symlink():
         print(f"{local} is already a symlink, skipping")
         return
+    if local.exists() and not local.is_dir():
+        print(f"{local} exists but isn't a directory, skipping", file=sys.stderr)
+        return
+
+    # Check the folder can be read before anything moves: macOS blocks Desktop and Documents
+    # for apps you haven't given access to.
+    try:
+        items = list(local.iterdir()) if local.is_dir() else []
+    except PermissionError:
+        print(f"Skipping {local}: macOS didn't let this script read it - {PRIVACY_HINT}", file=sys.stderr)
+        return
 
     cloud.mkdir(parents=True, exist_ok=True)
 
+    acl = []
     if local.is_dir():
-        items = list(local.iterdir())
         print(f"Moving {len(items)} item(s) from {local} to {cloud}")
         for item in items:
             dest = cloud / item.name
-            if dest.exists():
+            if dest.exists() or dest.is_symlink():
                 print(f"Skipping {item.name}: already exists at {dest}", file=sys.stderr)
                 continue
-            shutil.move(str(item), str(dest))
+            try:
+                shutil.move(str(item), str(dest))
+            except OSError as e:
+                print(f"Couldn't move {item.name}: {e}", file=sys.stderr)
 
         remaining = list(local.iterdir())
         if remaining:
             print(
                 f"Refusing to remove {local}: {len(remaining)} item(s) could not be moved "
-                "(name conflicts with the cloud folder)",
+                "(see above); the folder stays where it is with those files inside",
                 file=sys.stderr,
             )
             return
 
+        # The folder is empty now. Lift macOS's "deny delete" protection so it can be replaced
+        # with a link; it's put back if anything below fails.
+        acl = _acl_entries(local)
+        if acl:
+            subprocess.run(["chmod", "-N", str(local)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print(f"Removing {local}")
-        local.rmdir()
-    elif local.exists():
-        print(f"{local} exists but isn't a directory, skipping", file=sys.stderr)
-        return
+        try:
+            local.rmdir()
+        except OSError as e:
+            _restore_acl(local, acl)
+            print(f"Couldn't remove {local} ({e}). Its files are already in {cloud}; the local "
+                  f"folder is left empty. Remove it and run: ln -s '{cloud}' '{local}'", file=sys.stderr)
+            return
 
     print(f"Linking {local} -> {cloud}")
-    local.symlink_to(cloud)
+    try:
+        local.symlink_to(cloud)
+    except OSError as e:
+        # Put an empty folder back (with its protection) so apps that expect it still work.
+        local.mkdir(exist_ok=True)
+        _restore_acl(local, acl)
+        print(f"Couldn't link {local} to {cloud} ({e}). Its files are in {cloud}; an empty "
+              f"{local} was put back.", file=sys.stderr)
 
 
 def configure_folder_redirection(provider):
@@ -691,7 +740,11 @@ def configure_folder_redirection(provider):
 
     print(f"Folder redirection: {provider} at {cloud_root}")
     for name, cloud_relative_path in REDIRECTIONS.items():
-        redirect_folder(name, cloud_relative_path, home, cloud_root)
+        # One folder failing mustn't stop the others, or the app restarts after this.
+        try:
+            redirect_folder(name, cloud_relative_path, home, cloud_root)
+        except OSError as e:
+            print(f"Couldn't redirect ~/{name}: {e}", file=sys.stderr)
 
 
 def restart_apps(apps):
@@ -733,7 +786,7 @@ if __name__ == "__main__":
     parser.add_argument("--cloudstorage", "--cloud-storage", metavar="NAME", type=parse_cloud_provider,
                         default=argparse.SUPPRESS,
                         help="Move Desktop/Documents/Downloads into this provider's sync folder: "
-                             "'OneDrive', 'Proton Drive', 'iCloud Drive', or 'None' to skip. "
+                             "'Proton Drive', 'iCloud Drive', or 'None' to skip. "
                              "If omitted, you're asked.")
     parser.add_argument("--report", "--Report", action="store_true",
                         help="Compare every setting with what this script would set, without changing "

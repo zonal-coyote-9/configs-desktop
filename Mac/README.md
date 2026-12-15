@@ -69,7 +69,7 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 
 ```bash
 ./02.Configure-Mac.py --run                        # asks whether to redirect folders (Enter = no)
-./02.Configure-Mac.py --cloudstorage 'OneDrive'    # redirect into OneDrive without asking
+./02.Configure-Mac.py --cloudstorage 'Proton Drive'   # redirect into Proton Drive without asking
 ./02.Configure-Mac.py --cloudstorage None          # skip redirection without asking
 ./02.Configure-Mac.py --report                      # which settings would change - changes nothing
 ```
@@ -77,12 +77,15 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 | Option | What it does |
 |---|---|
 | `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
-| `--cloudstorage NAME` | `'OneDrive'`, `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`onedrive`, `icloud` work). Also accepted as `--cloud-storage`. |
+| `--cloudstorage NAME` | `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`proton`, `icloud` work). Also accepted as `--cloud-storage`. |
 | `--report` | Compares every setting, file and Terminal profile with what the script would set. Folder redirection is only compared when you also give `--cloudstorage NAME`. Also counts the `.DS_Store` files the run would delete. |
 
 **About folder redirection:**
 - The provider's app must already be installed, signed in and synced. If its folder isn't found, redirection is skipped with a message rather than moving files into a folder that doesn't sync.
-- Downloads goes inside Documents in the cloud (OneDrive doesn't sync a top-level Downloads folder).
+- Downloads goes inside Documents in the cloud — the same layout as on Windows.
+- Each folder is replaced by a **symbolic link** to its cloud copy (macOS has no supported way to move these folders, except iCloud's own Desktop & Documents option). Finder and apps follow the link; some show the cloud path rather than "Desktop" or "Documents".
+- macOS protects `~/Desktop` and `~/Documents` against deletion. Once a folder has been emptied into the cloud, the script lifts that protection so the folder can be replaced by the link, and puts it back if anything goes wrong.
+- Your terminal app needs access to Desktop and Documents (System Settings › Privacy & Security › Files and Folders, or Full Disk Access). Without it, those folders are skipped with a message before anything moves.
 - A file that already exists in the cloud folder is never overwritten. If anything can't be moved, that folder is left where it is with those files still inside.
 
 > **Heads-up:**

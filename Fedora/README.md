@@ -71,29 +71,14 @@ Applies preferences for your account:
 - Stops GNOME Software starting in the background at every login (updates are handled by `04.Update-Fedora.sh`).
 - **AirPlay speaker discovery**, so AirPlay speakers on your network appear in Sound settings. This is permanent (it survives reboots). On Fedora 43 and later it uses Fedora's `pipewire-config-raop` package; on older releases it writes the same setting to `~/.config/pipewire/`. The audio services restart once, so sound drops for about a second.
 
-- **Folder redirection (optional):** moves Desktop, Documents and Downloads into OneDrive and leaves symlinks behind, the same way as the Mac script's `--cloudstorage`.
-
 ```bash
-./02.Configure-Fedora.sh --run                       # asks whether to redirect folders (Enter = no)
-./02.Configure-Fedora.sh --cloudstorage OneDrive     # redirect into OneDrive without asking
-./02.Configure-Fedora.sh --cloudstorage None         # skip redirection without asking
-./02.Configure-Fedora.sh --report                    # which settings would change - changes nothing
+./02.Configure-Fedora.sh --run       # apply the settings
+./02.Configure-Fedora.sh --report    # which settings would change - changes nothing
 ```
-
-| Option | What it does |
-|---|---|
-| `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
-| `--cloudstorage NAME` | `'OneDrive'` or `'None'`. Case and spacing don't matter. Also accepted as `--cloud-storage`. |
-| `--report` | Compares every setting and installed file with what the script would set. Folder redirection is only compared when you also give `--cloudstorage OneDrive`. |
 
 It refuses to run as root or outside a desktop session, with an explanation.
 
-**About folder redirection:**
-- OneDrive is the only choice here: OneDrive, Proton Drive and iCloud Drive have no official Linux apps. It uses `onedrive`, a community OneDrive client that Fedora packages in its own repositories. `01.Setup-Fedora.sh` offers it under Utilities.
-- Set the client up first: run `onedrive` once and follow its sign-in steps, then start background syncing with `systemctl --user enable --now onedrive`. Until you've signed in, redirection is skipped with a message.
-- The client keeps a full copy of your OneDrive on disk; it doesn't download files only when you open them, as Windows and the Mac do. If your OneDrive is large, limit what syncs with the client's `sync_list` file before the first sync.
-- It uses the same layout as the Mac and Windows: `Desktop`, `Documents`, and `Documents/Downloads` in the cloud. A custom `sync_dir` in `~/.config/onedrive/config` is respected.
-- A file that already exists in the cloud folder is never overwritten. If anything can't be moved, that folder stays where it is, with those files still inside.
+> Unlike the Mac and Windows scripts, there's no option to move Desktop, Documents and Downloads into cloud storage: Proton Drive doesn't have a Linux sync app yet (Proton has said one is in development). It'll be added once there is one.
 
 ---
 

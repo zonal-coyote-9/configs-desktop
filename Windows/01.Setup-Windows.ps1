@@ -21,12 +21,12 @@
 .PARAMETER Report
     Compare this PC with what setup would do, without changing anything: the computer name
     (against -MachineName if given), every app in the catalog (what -InstallAll installs)
-    and, unless -SkipPostInstallSteps is given, the Windows Terminal settings link. Doesn't
-    need an elevated shell.
+    and, unless -SkipPostInstallSteps is given, the Windows Terminal settings link into
+    Proton Drive. Doesn't need an elevated shell.
 
 .PARAMETER SkipPostInstallSteps
-    Stop after the app installs - skip the environment-specific Terminal setup, certificate
-    installs and drive mapping at the end.
+    Stop after the app installs - skip linking Windows Terminal's settings into Proton Drive
+    (Terminal\TermSetup.ps1) at the end.
 
 .EXAMPLE
     .\01.Setup-Windows.ps1 -Run
@@ -98,12 +98,12 @@ $categories = @(
             [pscustomobject]@{ Name = 'Fastfetch'; Id = 'Fastfetch-cli.Fastfetch' }
             [pscustomobject]@{ Name = 'Media Controls for Command Palette'; Id = 'JiriPolasek.MediaControlsforCommandPalette' }
             [pscustomobject]@{ Name = 'Proton Pass'; Id = 'Proton.ProtonPass' }
+            [pscustomobject]@{ Name = 'Proton Drive'; Id = 'Proton.ProtonDrive' }
             [pscustomobject]@{ Name = 'Proton Mail Bridge'; Id = 'Proton.ProtonMailBridge' }
             [pscustomobject]@{ Name = 'Ubiquiti WiFi Man Desktop'; Id = 'Ubiquiti.WiFimanDesktop' }
             [pscustomobject]@{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal' }
             [pscustomobject]@{ Name = 'Wireshark'; Id = 'WiresharkFoundation.Wireshark' }
             [pscustomobject]@{ Name = 'Windows App'; Id = 'Microsoft.WindowsApp' }
-            [pscustomobject]@{ Name = 'OneDrive'; Id = 'Microsoft.OneDrive' }
             [pscustomobject]@{ Name = 'Microsoft Edge'; Id = 'Microsoft.Edge' }
             [pscustomobject]@{ Name = '7-Zip'; Id = '7zip.7zip' }
             [pscustomobject]@{ Name = 'balenaEtcher'; Id = 'Balena.Etcher' }
@@ -303,15 +303,6 @@ if ($Report) {
         }
     }
 
-    if (-not $SkipPostInstallSteps) {
-        # What TermSetup.ps1 sets up: Terminal's settings folder as a link into OneDrive.
-        $localState = "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState"
-        $target = "$env:OneDriveConsumer\Apps\Terminal\Win"
-        $item = Get-Item -LiteralPath $localState -Force -ErrorAction SilentlyContinue
-        $foundLink = if (-not $item) { 'missing' } elseif ($item.LinkType) { "link to $($item.Target)" } else { 'local folder' }
-        Add-ReportRow 'Post-install' 'Windows Terminal settings folder' "link to $target" $foundLink ($item.LinkType -and "$($item.Target)".TrimEnd('\') -ieq $target.TrimEnd('\'))
-    }
-
     Write-Host "`n=== Report: Expected vs Found ===" -ForegroundColor Cyan
     $reportResults | Format-Table Category, Setting, Expected, Found, Status -AutoSize
     $mismatches = @($reportResults | Where-Object Status -eq 'MISMATCH')
@@ -320,6 +311,13 @@ if ($Report) {
         Write-Host "$($mismatches.Count) item(s) would change." -ForegroundColor Yellow
     } else {
         Write-Host 'Everything already matches.' -ForegroundColor Green
+    }
+
+    if (-not $SkipPostInstallSteps) {
+        # The post-install step links Terminal's settings into Proton Drive - TermSetup.ps1
+        # reports on that itself.
+        Write-Host "`n=== Post-install: Windows Terminal settings link ===" -ForegroundColor Cyan
+        & (Join-Path $scriptRoot 'Terminal\TermSetup.ps1') -Report
     }
     exit 0
 }
@@ -371,16 +369,11 @@ if ($SkipPostInstallSteps) {
 Write-Host "" 
 Write-Host 'Running post-install setup...' -ForegroundColor Cyan
 
-$terminalSetupScript = [System.IO.Path]::GetFullPath((Join-Path $scriptRoot '..\..\Apps\Terminal\Win\TermSetup.ps1'))
+# Links Windows Terminal's settings into Proton Drive so they sync between machines.
+$terminalSetupScript = Join-Path $scriptRoot 'Terminal\TermSetup.ps1'
 if (Test-Path $terminalSetupScript) {
-    # Newer copies of TermSetup.ps1 only show help unless given -Run; older ones don't accept it.
-    if ((Get-Command $terminalSetupScript).Parameters.ContainsKey('Run')) {
-        & $terminalSetupScript -Run
-    }
-    else {
-        & $terminalSetupScript
-    }
+    & $terminalSetupScript -Run
 }
 else {
-    Write-Warning "Terminal setup script not found at $terminalSetupScript"
+    Write-Warning "Terminal setup script not found at $terminalSetupScript - clone the whole repository to run it."
 }
