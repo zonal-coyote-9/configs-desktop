@@ -288,6 +288,18 @@ def configure_time_format():
     write_default("NSGlobalDomain", "AppleICUForce24HourTime", "bool", "true")
 
 
+def _container_writable(app, domain, key, kind, value):
+    """Sandboxed apps keep their settings inside ~/Library/Containers, which macOS only lets
+    this script write to when the terminal app has Full Disk Access. Try one real setting
+    quietly; if it's refused, say so once instead of an error per setting."""
+    result = subprocess.run(["defaults", "write", domain, key, f"-{kind}", str(value)],
+                            capture_output=True)
+    if result.returncode != 0:
+        print(f"{app} settings not applied: give your terminal app Full Disk Access in "
+              "System Settings > Privacy & Security > Full Disk Access, then re-run.")
+    return result.returncode == 0
+
+
 def configure_textedit():
     # TextEdit is sandboxed, so it reads prefs from its container rather than
     # ~/Library/Preferences. The container only exists after the first launch - before
@@ -303,13 +315,10 @@ def configure_textedit():
         subprocess.run(["killall", "TextEdit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(1)
 
-    ok = write_default("com.apple.TextEdit", "RichText", "bool", "false")
-    ok &= write_default("com.apple.TextEdit", "NSShowAppCentricOpenPanelInsteadOfUntitledFile", "bool", "false")
-    if not ok and not REPORT_MODE:
-        # macOS blocks writing into another app's container unless the app running
-        # this script has Full Disk Access.
-        print("TextEdit settings not applied: give your terminal app Full Disk Access in "
-              "System Settings > Privacy & Security > Full Disk Access, then re-run.")
+    if not REPORT_MODE and not _container_writable("TextEdit", "com.apple.TextEdit", "RichText", "bool", "false"):
+        return
+    write_default("com.apple.TextEdit", "RichText", "bool", "false")
+    write_default("com.apple.TextEdit", "NSShowAppCentricOpenPanelInsteadOfUntitledFile", "bool", "false")
 
 
 def configure_music():
@@ -317,6 +326,8 @@ def configure_music():
 
 
 def configure_mail():
+    if not REPORT_MODE and not _container_writable("Mail", "com.apple.mail", "DisableReplyAnimations", "bool", "true"):
+        return
     write_default("com.apple.mail", "DisableReplyAnimations", "bool", "true")
     write_default("com.apple.mail", "DisableSendAnimations", "bool", "true")
     write_dict_entry("com.apple.mail", "DraftsViewerAttributes", "DisplayInThreadedMode", "string", "yes")
@@ -619,6 +630,9 @@ PRIVACY_HINT = ("give your terminal app access in System Settings > Privacy & Se
                 "Files and Folders (or Full Disk Access), then re-run")
 
 
+FINDER_METADATA = {".localized", ".DS_Store"}
+
+
 def _acl_entries(path):
     """The folder's access-control entries, e.g. ['group:everyone deny delete'].
 
@@ -680,6 +694,10 @@ def redirect_folder(name, cloud_relative_path, home, cloud_root):
         for item in items:
             dest = cloud / item.name
             if dest.exists() or dest.is_symlink():
+                # Finder's own bookkeeping files: the cloud folder's copy will do.
+                if item.name in FINDER_METADATA and item.is_file() and not item.is_symlink():
+                    item.unlink()
+                    continue
                 print(f"Skipping {item.name}: already exists at {dest}", file=sys.stderr)
                 continue
             try:

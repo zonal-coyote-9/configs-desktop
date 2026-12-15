@@ -90,7 +90,7 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 
 > **Heads-up:**
 > - This **replaces** your `~/.zshrc` and PowerShell profile with the repo's versions — copy anything you want to keep first.
-> - The TextEdit settings need your terminal app to have **Full Disk Access** (System Settings › Privacy & Security). The script tells you if they couldn't be applied.
+> - The TextEdit and Mail settings need your terminal app to have **Full Disk Access** (System Settings › Privacy & Security). The script tells you if they couldn't be applied.
 
 ---
 
