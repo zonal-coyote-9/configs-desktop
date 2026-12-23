@@ -66,6 +66,7 @@ Applies preferences for your account:
 
 - Minimize/maximize buttons on windows.
 - 24-hour clock in the top bar and in file-picker dialogs.
+- Firefox searches with DuckDuckGo (a policy in `policies.json` that sets the default once; you can still change it). Needs Firefox 139 or later; doesn't apply to the Flatpak Firefox. Developer tools stay on.
 - 90% opacity and the **One Half Dark** palette for the default Ptyxis terminal profile. Close and reopen Ptyxis to see the palette.
 - The shell prompt shared with the Mac and Windows setups, `user@host|HH:MM:SS|MM/DD/YY /full/path $`, plus `ls` colours that match the Mac. It's installed as `~/.bashrc.d/prompt.sh`; your `~/.bashrc` isn't replaced.
 - Stops GNOME Software starting in the background at every login (updates are handled by `04.Update-Fedora.sh`).

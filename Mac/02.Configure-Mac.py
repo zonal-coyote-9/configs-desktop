@@ -335,6 +335,33 @@ def configure_mail():
     write_dict_entry("com.apple.mail", "DraftsViewerAttributes", "SortOrder", "string", "received-date")
 
 
+def configure_safari():
+    # Default search engine. Safari (and the system's "Search With..." menu) reads it from
+    # the global NSPreferredWebServices dictionary, so this needs no Full Disk Access.
+    provider = {"NSDefaultDisplayName": "DuckDuckGo", "NSProviderIdentifier": "com.duckduckgo"}
+    if REPORT_MODE:
+        found = (read_domain("NSGlobalDomain").get("NSPreferredWebServices") or {}).get(
+            "NSWebServicesProviderWebSearch") or {}
+        report_row("Safari search engine", provider["NSProviderIdentifier"],
+                   _show(found.get("NSProviderIdentifier")))
+    else:
+        run(["defaults", "write", "NSGlobalDomain", "NSPreferredWebServices", "-dict-add",
+             "NSWebServicesProviderWebSearch",
+             "{" + " ".join(f'{k} = "{v}";' for k, v in provider.items()) + "}"])
+
+    # Developer tools (Settings > Advanced > Show features for web developers). Safari is
+    # sandboxed, so these live in its container and need Full Disk Access, like Mail.
+    if not REPORT_MODE and not _container_writable("Safari", "com.apple.Safari", "IncludeDevelopMenu", "bool", "true"):
+        return
+    write_default("com.apple.Safari", "SearchProviderShortName", "string", "DuckDuckGo")
+    write_default("com.apple.Safari", "IncludeDevelopMenu", "bool", "true")
+    write_default("com.apple.Safari", "WebKitDeveloperExtrasEnabledPreferenceKey", "bool", "true")
+    write_default("com.apple.Safari", "com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled",
+                  "bool", "true")
+    # Web Inspector ("Inspect Element") in other apps' web views too
+    write_default("NSGlobalDomain", "WebKitDeveloperExtras", "bool", "true")
+
+
 def configure_login_window():
     write_default("com.apple.loginwindow", "RetriesUntilHint", "int", 0)
     write_default("com.apple.loginwindow", "TALLogoutSavesState", "bool", "false")
@@ -784,6 +811,7 @@ STEPS = [
     ("TextEdit", configure_textedit),
     ("Music", configure_music),
     ("Mail", configure_mail),
+    ("Safari", configure_safari),
     ("Misc", configure_misc),
     ("Trackpad", configure_trackpad),
     ("Software update", configure_software_update),

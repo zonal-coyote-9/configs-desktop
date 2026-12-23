@@ -6,7 +6,9 @@
     Applies per-user settings: 24-hour time, always showing file extensions in File
     Explorer, and the terminal look shared with the Mac and Fedora setups - the PowerShell
     profile from Terminal\ (prompt, ls colours) and the One Half Dark colour scheme in
-    Windows Terminal. Run after 01.Setup-Windows.ps1, as your normal user (no elevation
+    Windows Terminal. It also checks that Edge searches with DuckDuckGo and has its
+    developer tools available, and tells you if not (Windows doesn't let a script set
+    Edge's search engine on a personal PC). Run after 01.Setup-Windows.ps1, as your normal user (no elevation
     needed - everything here is per-user). Safe to re-run.
 
     An existing PowerShell profile or Terminal settings file is backed up as .bak before
@@ -210,6 +212,40 @@ catch {
     exit 1
 }
 
+#region Edge search engine and developer tools
+# Edge's DefaultSearchProvider policies only apply on PCs joined to a domain or enrolled in
+# device management, and Edge resets its settings file if a script edits it - so on a
+# personal PC the search engine can't be set from here. These only check, and remind.
+function Get-EdgeSearchEngine {
+    $prefs = Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data\Default\Preferences'
+    if (-not (Test-Path $prefs)) { return '(Edge not opened yet)' }
+    try {
+        $data = (Get-Content $prefs -Raw | ConvertFrom-Json).default_search_provider_data.template_url_data
+    } catch { return '(could not read)' }
+    if ($data.short_name) { $data.short_name } else { 'Bing (Edge default)' }
+}
+
+function Get-EdgeDevToolsState {
+    # DeveloperToolsAvailability: 0/1 or unset = available, 2 = blocked by policy.
+    $value = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name DeveloperToolsAvailability -ErrorAction SilentlyContinue).DeveloperToolsAvailability
+    if ($value -eq 2) { 'blocked by policy' } else { 'available' }
+}
+
+function Show-EdgeSettings {
+    $engine = Get-EdgeSearchEngine
+    if ($engine -like '*DuckDuckGo*') {
+        Write-Host 'Edge already searches with DuckDuckGo.' -ForegroundColor Green
+    } else {
+        Write-Host "Edge searches with $engine - switch to DuckDuckGo yourself at edge://settings/search > 'Search engine used in the address bar'." -ForegroundColor Yellow
+    }
+    if ((Get-EdgeDevToolsState) -eq 'available') {
+        Write-Host 'Edge developer tools available (F12).' -ForegroundColor Green
+    } else {
+        Write-Warning 'Edge developer tools are blocked by the DeveloperToolsAvailability policy - remove it from HKLM:\SOFTWARE\Policies\Microsoft\Edge (needs Administrator).'
+    }
+}
+#endregion
+
 #region Report (read-only - compares each setting with what this script would set)
 if ($Report) {
     $reportResults = [System.Collections.Generic.List[object]]::new()
@@ -247,6 +283,10 @@ if ($Report) {
     } else {
         Write-Host 'Folder redirection not checked - add -CloudStorage NAME to compare it too.' -ForegroundColor Yellow
     }
+
+    $engine = Get-EdgeSearchEngine
+    Add-ReportRow 'Edge' 'Search engine (set by hand: edge://settings/search)' 'DuckDuckGo' $engine ($engine -like '*DuckDuckGo*')
+    Add-ReportRow 'Edge' 'Developer tools' 'available' (Get-EdgeDevToolsState)
 
     # Same destinations as Install-PowerShellProfile.
     $source = Join-Path $PSScriptRoot 'Terminal\Microsoft.PowerShell_profile.ps1'
@@ -362,3 +402,4 @@ Set-ExplorerDefaults
 Set-CloudFolders $cloudProvider
 Install-PowerShellProfile
 Set-TerminalScheme
+Show-EdgeSettings

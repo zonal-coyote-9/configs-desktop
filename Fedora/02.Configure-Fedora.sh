@@ -20,7 +20,8 @@ print_usage() {
     echo "Usage: ./02.Configure-Fedora.sh --run | --report"
     echo "  Applies GNOME preferences (window buttons, 24-hour clock, Ptyxis opacity and"
     echo "  One Half Dark palette), installs the shared shell prompt to ~/.bashrc.d,"
-    echo "  stops GNOME Software autostarting, and enables AirPlay speaker discovery."
+    echo "  stops GNOME Software autostarting, enables AirPlay speaker discovery, and"
+    echo "  makes DuckDuckGo Firefox's default search engine."
     echo "  Run as your normal user from a terminal inside your GNOME session."
     echo "  --run                Apply the settings."
     echo "  --report             Compare every setting with what this script would set,"
@@ -68,6 +69,65 @@ fi
 
 #endregion
 
+#region Firefox helpers
+# Firefox reads enterprise policies from policies.json: /etc/firefox/policies, plus the
+# distribution folder of Fedora's firefox package. (Same helpers as 05.Secure-Fedora.sh,
+# copied so this script runs on its own; both merge keys, so neither overwrites the other.)
+# The Flatpak Firefox reads neither.
+firefox_policy_paths() {
+    local paths=("/etc/firefox/policies/policies.json")
+    local bin_dir
+    bin_dir=$(rpm -ql firefox 2>/dev/null | grep -E '/firefox$' | head -1 | xargs dirname 2>/dev/null || true)
+    [[ -n "$bin_dir" ]] && paths+=("$bin_dir/distribution/policies.json")
+    printf '%s\n' "${paths[@]}"
+}
+
+ff_merge_policies() {
+    # $1 = JSON object (as a string) of keys to merge under "policies". Needs sudo.
+    local new_json="$1" target
+    while IFS= read -r target; do
+        sudo mkdir -p "$(dirname "$target")"
+        sudo python3 - "$target" "$new_json" <<'PYEOF'
+import json, sys
+target, new_policies = sys.argv[1], json.loads(sys.argv[2])
+try:
+    with open(target) as f:
+        data = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    data = {}
+data.setdefault("policies", {}).update(new_policies)
+with open(target, "w") as f:
+    json.dump(data, f, indent=2)
+PYEOF
+    done < <(firefox_policy_paths)
+}
+
+ff_get_value() {
+    # $1 = dotted key path under "policies", e.g. "SearchEngines.Default"; prints it or "not set"
+    local key="$1" target val
+    while IFS= read -r target; do
+        [[ -f "$target" ]] || continue
+        val=$(python3 - "$target" "$key" <<'PYEOF'
+import json, sys
+target, key = sys.argv[1], sys.argv[2]
+try:
+    with open(target) as f:
+        node = json.load(f).get("policies", {})
+except (OSError, json.JSONDecodeError):
+    sys.exit(0)
+for part in key.split("."):
+    if not isinstance(node, dict) or part not in node:
+        sys.exit(0)
+    node = node[part]
+print(node if not isinstance(node, (dict, list)) else json.dumps(node))
+PYEOF
+)
+        if [[ -n "$val" ]]; then echo "$val"; return; fi
+    done < <(firefox_policy_paths)
+    echo "not set"
+}
+#endregion
+
 #region Report (read-only - compares each setting with what this script would set)
 if [[ $REPORT -eq 1 ]]; then
     REPORT_ROWS=()
@@ -105,6 +165,11 @@ if [[ $REPORT -eq 1 ]]; then
         report_row "Ptyxis" "One Half Dark palette file" "same as repo" \
             "$(file_state "$TERMINAL_DIR/One Half Dark.palette" "$HOME/.local/share/org.gnome.Ptyxis/palettes/One Half Dark.palette")"
     fi
+
+    report_row "Firefox" "SearchEngines.Default" "DuckDuckGo" "$(ff_get_value SearchEngines.Default)"
+    # Developer tools are on unless a policy turns them off.
+    report_row "Firefox" "Developer tools" "available" \
+        "$([[ "$(ff_get_value DisableDeveloperTools)" == "True" ]] && echo "disabled by policy" || echo available)"
 
     report_row "Shell" "~/.bashrc.d/prompt.sh" "same as repo" "$(file_state "$TERMINAL_DIR/prompt.sh" "$HOME/.bashrc.d/prompt.sh")"
     grep -q 'bashrc\.d' "$HOME/.bashrc" 2>/dev/null
@@ -171,6 +236,21 @@ if gsettings list-schemas | grep -q '^org.gnome.Ptyxis$'; then
     else
         log "Ptyxis" "Could not determine default profile UUID - skipped opacity and palette"
     fi
+fi
+#endregion
+
+#region Firefox
+# Default search engine DuckDuckGo (built in to Firefox). The SearchEngines policy works on
+# regular Firefox releases from 139 on (ESR-only before). "Default" isn't locked: Firefox
+# switches to it when the policy is first applied, and you can still pick another engine.
+ff_merge_policies '{"SearchEngines": {"Default": "DuckDuckGo"}}'
+log "Firefox" "Default search engine set to DuckDuckGo - restart Firefox to see it"
+# Developer tools are on by default; only a DisableDeveloperTools policy turns them off.
+if [[ "$(ff_get_value DisableDeveloperTools)" == "True" ]]; then
+    ff_merge_policies '{"DisableDeveloperTools": false}'
+    log "Firefox" "Developer tools re-enabled (a policy had turned them off)"
+else
+    log "Firefox" "Developer tools already available"
 fi
 #endregion
 

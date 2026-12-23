@@ -69,6 +69,7 @@ Applies preferences for your account (no Administrator rights needed):
 
 - 24-hour time across Windows, including the taskbar clock.
 - File extensions always shown in File Explorer (also helps you spot disguised files like `invoice.pdf.exe`).
+- Checks that Edge searches with DuckDuckGo and has developer tools available. Windows only lets managed (work or school) PCs set Edge's search engine by policy, so if it isn't DuckDuckGo the script tells you to change it at `edge://settings/search`.
 - The terminal look shared with the Mac and Fedora setups: installs the PowerShell profile from [Terminal/](Terminal/) for PowerShell 7 and Windows PowerShell, and sets Windows Terminal's default colour scheme to **One Half Dark** with Cascadia Mono 12. Other Terminal settings are left alone. An existing profile or settings file is backed up as `.bak` first.
   - The Terminal step needs **PowerShell 7** (run the script with `pwsh`), and Windows Terminal must have been opened once so its settings file exists. If either is missing, it says so and skips that step.
   - Colour for files and folders needs PowerShell 7.2 or later; Windows PowerShell gets the prompt only.

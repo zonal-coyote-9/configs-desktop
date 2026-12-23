@@ -86,6 +86,7 @@ CATEGORIES = [
         App("New File Menu", "mas", "1064959555"),
         App("Smartcard Utility", "mas", "1444710309"),
         App("Controller for HomeKit", "mas", "1198176727"),
+        App("Lulu Firewall", "cask", "lulu"),
     ]),
     ("Cloud Storage", [
         App("Proton Drive", "cask", "proton-drive"),  # needed by 02.Configure-Mac.py --cloudstorage 'Proton Drive'

@@ -61,7 +61,7 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 - **Dock:** 48px icons, no recent apps, running-app indicators.
 - **Finder:** status and path bars, all file extensions shown, list view everywhere, folders sorted first, search the current folder, no warnings when changing extensions or emptying the Trash, no `.DS_Store` files on network/USB drives. It also **resets saved per-folder view settings** (deletes `.DS_Store` files under your home folder, except on the Desktop) so list view applies everywhere.
 - **Look and feel:** less-rounded window corners, traditional sidebar, menu bar clock with date, system-wide 24-hour time.
-- **Apps:** TextEdit opens plain-text documents; Mail and Music tweaks; Photos doesn't open when a device is plugged in; save dialogs and print panels open expanded; new documents save to disk instead of iCloud.
+- **Apps:** TextEdit opens plain-text documents; Mail and Music tweaks; Safari searches with DuckDuckGo and shows its developer tools; Photos doesn't open when a device is plugged in; save dialogs and print panels open expanded; new documents save to disk instead of iCloud.
 - **Input:** tap to click, bottom-right-corner right-click, full keyboard access.
 - **System:** startup chime muted, Application Firewall and stealth mode on, automatic software updates on, a login-window message, and system info shown when you click the login-window clock.
 - **Terminal:** installs the files from [Terminal/](Terminal/) (see below) and the "PowerShell" Terminal profile, and creates a "One Half Dark" Terminal profile (SF Mono 12) that new windows use by default. The same colour scheme and prompt are set up on Windows and Fedora.
@@ -90,7 +90,7 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 
 > **Heads-up:**
 > - This **replaces** your `~/.zshrc` and PowerShell profile with the repo's versions — copy anything you want to keep first.
-> - The TextEdit and Mail settings need your terminal app to have **Full Disk Access** (System Settings › Privacy & Security). The script tells you if they couldn't be applied.
+> - The TextEdit, Mail and Safari developer-tools settings need your terminal app to have **Full Disk Access** (System Settings › Privacy & Security). The script tells you if they couldn't be applied.
 
 ---
 
