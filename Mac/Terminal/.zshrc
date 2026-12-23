@@ -14,3 +14,4 @@ if [ -d "$HOME/.bash_aliases" ]; then
     [ -f "$file" ] && source "$file"
   done
 fi
+bindkey '\e' kill-whole-line

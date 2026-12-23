@@ -74,6 +74,7 @@ CATEGORIES = [
         App("Fastfetch", "formula", "fastfetch"),
         App("Proton Pass", "cask", "proton-pass"),
         App("Proton Mail Bridge", "cask", "proton-mail-bridge"),
+        App("Proton VPN", "cask", "proton-vpn"),
         App("Wireshark", "cask", "wireshark-app"),  # plain "wireshark" is the CLI-only formula
         App("Windows App", "mas", "1295203466"),
         App("Microsoft Edge", "cask", "microsoft-edge"),
@@ -83,7 +84,6 @@ CATEGORIES = [
         App("AltTab", "cask", "alt-tab"),
         App("Scroll Reverser", "cask", "scroll-reverser"),
         App("Vorssaint (menu bar keep-awake/monitor/mixer)", "cask", "vorssaint"),
-        App("New File Menu", "mas", "1064959555"),
         App("Smartcard Utility", "mas", "1444710309"),
         App("Controller for HomeKit", "mas", "1198176727"),
         App("Lulu Firewall", "cask", "lulu"),
