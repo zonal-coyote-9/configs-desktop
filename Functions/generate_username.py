@@ -23,6 +23,8 @@ Examples:
 import argparse
 import os
 import secrets
+import shutil
+import subprocess
 import time
 from dataclasses import dataclass, field
 
@@ -66,6 +68,13 @@ ADJECTIVES = (
     'marshy','mirthful','moody','mossy','nippy','nutty','pearly','pensive','plush','poised',
     'rosy','rustic','sassy','scenic','sedate','snowy','spiffy','spunky','starry','steamy',
     'stout','swell','tawny','timeless','upbeat','wary','wavy','wintry',
+    'airy','amiable','artful','astute','balmy','beige','blissful','brainy','brassy','briny',
+    'bulky','buttery','careful','cheerful','chilly','colorful','cordial','courteous','creamy','curly',
+    'diligent','dynamic','earnest','elastic','elated','elusive','exotic','fancy','festive','flaky',
+    'folksy','fresh','frugal','funky','generous','genial','genuine','glorious','gracious','harmonic',
+    'hopeful','huge','intrepid','inventive','jumbo','logical','luminous','lumpy','magical','maroon',
+    'mauve','molten','mysterious','natural','organic','patchy','peachy','polite','puffy','resilient',
+    'savory','silky','silvery','sincere','sunlit','supple','tangy','tireless','unique','versatile',
 )
 
 NOUNS = (
@@ -107,6 +116,14 @@ NOUNS = (
     'ibis','jackal','kayak','kelp','lighthouse','llama','locket','lookout','meadow','mariner',
     'marten','mongoose','moor','narwhal','osprey','pelican','penguin','quail','raccoon','reindeer',
     'scarab','skylark','sprocket','starling','stork','toucan','walrus','warbler',
+    'acrobat','airship','albatross','alder','almanac','antelope','armadillo','astronaut','avocado','balloon',
+    'barrel','beaver','bicycle','biscuit','blueprint','boomerang','bramble','camel','candle','canoe',
+    'caribou','cello','chimney','chipmunk','comb','cricket','dragonfly','drum','elephant','feather',
+    'fiddle','finch','flamingo','flute','gecko','giraffe','goblet','hammock','hedgehog','helmet',
+    'honeycomb','iguana','jigsaw','kangaroo','kettle','ladder','lemon','lobster','mandolin','marathon',
+    'meerkat','monument','mushroom','notebook','octopus','orca','parachute','parrot','peacock','pickle',
+    'pretzel','puffin','pumpkin','puzzle','quilt','rooster','sailboat','seahorse','submarine','teapot',
+    'trumpet','turtle','umbrella','waffle','wagon','yacht',
 )
 
 VERBS = (
@@ -142,6 +159,13 @@ VERBS = (
     'lopes','mends','mingles','muses','orbits','paces','peeks','perches','pivots','plays',
     'purrs','rambles','rattles','roves','rustles','saunters','scurries','skims','sways','tiptoes',
     'trills','waddles','wiggles','yodels','zigzags',
+    'arrives','assembles','bakes','barters','blinks','blossoms','boasts','bows','braves','bubbles',
+    'buzzes','camps','canoes','chants','cheers','chuckles','cooks','cranks','dabbles','dazzles',
+    'digs','doodles','edges','embarks','fiddles','flings','flourishes','frolics','gazes','giggles',
+    'grins','hatches','jests','kneads','knits','laughs','lulls','mimics','nods','nudges',
+    'parades','plucks','polishes','prances','quivers','reads','rows','sculpts','sifts','sizzles',
+    'skids','sleds','snoozes','sparkles','splashes','sprawls','stumbles','swaggers','toots','trundles',
+    'twinkles','whispers','whittles',
 )
 
 NAMES = (
@@ -172,6 +196,12 @@ NAMES = (
     'Eli','Ellis','Elliot','Ezra','Hazel','Hunter','Ivy','Jade','Jules','Kai',
     'Lane','Leah','Leo','Lila','Lucas','Luna','Micah','Mila','Nora','Owen',
     'Paige','Quincy','Remy','Sawyer','Scout','Sienna','Theo','Wren','Zoe','Zion',
+    'Adrian','Alicia','Amelia','Angel','Antonio','Aria','Aurora','Beatrice','Bennett','Caleb',
+    'Camila','Carlos','Caroline','Claire','Clara','Connor','Damian','Daisy','Diego','Edwin',
+    'Eleanor','Elena','Felix','Fiona','Gavin','Genevieve','Graham','Hugo','Ian','Iris',
+    'Isaac','Ivan','Jasmine','Joel','Josephine','Julian','Liam','Lucy','Luis','Mateo',
+    'Maya','Miles','Miguel','Naomi','Oliver','Penelope','Priya','Ruby','Sebastian','Simon',
+    'Stella','Tessa','Violet','Wesley',
 )
 
 MILITARY_WORDS_A = (
@@ -199,6 +229,11 @@ MILITARY_WORDS_A = (
     'daring','deliberate','echoing','emerald','errant','fading','fallen','flanking','gathering','guarded',
     'hunting','ironclad','jade','lasting','lightning','marching','nightfall','onward','piercing','prowling',
     'rolling','scarred','shattered','sleepless','sweeping','thundering','tidal','vengeful','wandering','winter',
+    'adamant','ardent','austere','battered','blackened','brazen','chrome','clandestine','concealed','crystal',
+    'defiant','dire','dynamic','elusive','fervent','flaming','gilded','gritty','howling','impending',
+    'intrepid','invincible','leaden','lunar','merciless','northward','opaque','pale','poised','ravaged',
+    'razor','roaring','rugged','scorched','shrouded','smoldering','solar','solemn','solitary','stalwart',
+    'stark','stern','surging','tenacious','unbowed','uncharted','unflinching','unrelenting',
 )
 
 MILITARY_WORDS_B = (
@@ -226,6 +261,11 @@ MILITARY_WORDS_B = (
     'dreadnought','falchion','flail','gladiator','gorgon','hydra','jaguar','katana','kestrel','longbow',
     'manticore','minotaur','osprey','paladin','pike','ranger','scimitar','siegebreaker','slingshot','spartan',
     'stingray','tomahawk','warbird','warden','warlord','broadsword','firebrand','ironside','starfire','warpath',
+    'arbalest','archer','armada','bulldog','basilisk','broadhead','bison','cannonade','carbine','centurion',
+    'cerberus','cleaver','commando','corsair','cuirass','detonator','drawbridge','flotilla','gladius','glaive',
+    'goliath','gryphon','helmsman','hoplite','hunter','knight','lancer','mace','marauder','marksman',
+    'monolith','nighthawk','nomad','obelisk','parapet','pathfinder','phalanx','pinnacle','poleaxe','privateer',
+    'rook','sapper','sledgehammer','spearhead','torrent','turret','valkyrie','vulture',
 )
 
 # ---------------------------------------------------------------------------
@@ -245,7 +285,7 @@ SEPARATORS = {
 }
 
 
-def leetspeak(text):
+def leetspeak(text: str) -> str:
     return ''.join(LEET_MAP.get(ch.lower(), ch) for ch in text)
 
 
@@ -423,8 +463,16 @@ def read_word_types(settings):
 
 def copy_to_clipboard(username):
     try:
-        import pyperclip
-        pyperclip.copy(username)
+        try:
+            import pyperclip
+        except ImportError:
+            # Fall back to the clipboard tool built into macOS
+            pbcopy = shutil.which('pbcopy')
+            if pbcopy is None:
+                raise
+            subprocess.run([pbcopy], input=username, text=True, check=True)
+        else:
+            pyperclip.copy(username)
         print(colorize(f"  Copied '{username}' to clipboard.", 'Green'))
     except Exception:
         print(colorize('  Clipboard not available on this system.', 'Yellow'))

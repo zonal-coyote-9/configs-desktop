@@ -26,7 +26,9 @@ import argparse
 import math
 import os
 import secrets
+import shutil
 import string
+import subprocess
 import time
 from dataclasses import dataclass
 
@@ -203,6 +205,48 @@ WORD_LIST = (
     'plays','prances','purrs','rambles','rattles','roves','rustles','saunters','scurries','skims',
     'sleds','slips','snoozes','sprawls','sputters','squawks','stumbles','swaggers','tiptoes','toddles',
     'toots','trills','trundles','twitches','waddles','whirs','whooshes','wiggles','yodels','zigzags',
+    'maroon','mauve','ochre','sepia','umber','beige','khaki','taupe','sienna','chartreuse',
+    'airy','amiable','amused','artful','astute','balmy','blunt','boundless','brainy','brassy',
+    'briny','bulky','buttery','capable','careful','casual','cheerful','chewy','circular','colorful',
+    'compact','complex','concise','cordial','covert','creamy','cunning','curly','dainty','decent',
+    'dense','diligent','discreet','distant','dynamic','earnest','elastic','elated','elusive','enormous',
+    'exotic','fancy','flaky','flexible','fluent','folksy','formal','fresh','frugal','fruity',
+    'funky','generous','genial','genuine','gracious','grainy','handy','harmonic','heavenly','hilly',
+    'homespun','hopeful','huge','immense','intrepid','jumbo','kindly','knotty','lacy','leafy',
+    'lenient','literate','logical','lukewarm','luminous','lumpy','magical','meek','memorable','merciful',
+    'mindful','miniature','molten','mysterious','natural','nautilus','novel','oblong','optimal','organic',
+    'outgoing','oval','painless','patchy','peachy','piquant','pliable','polite','portable','precise',
+    'pristine','prudent','puffy','pure','rational','ready','reliable','rhythmic','roomy','rounded',
+    'rubbery','satiny','savory','seasoned','secluded','sensible','shapely','silky','simple','sincere',
+    'slender','snowy','sociable','solid','sparse','stately','stoic','striped','studious','sublime',
+    'supple','surreal','tactful','tangy','tasteful','tender','thorough','tireless','unbroken','unique',
+    'upright','useful','versatile','vigilant','wakeful','wholesome','willing','windswept','woodsy','youthful',
+    'accordion','acrobat','airship','alder','ambassador','anthem','antelope','apron','aquarium','armadillo',
+    'asparagus','astronaut','atrium','attic','avocado','axiom','bagel','bagpipe','ballad','balloon',
+    'bandana','barley','barometer','barrel','basket','bassoon','bathtub','beaver','beehive','beret',
+    'bicycle','biscuit','bison','blender','blueprint','bobsled','bookcase','boomerang','bottle','bracelet',
+    'broccoli','broom','bucket','buffalo','bulldozer','cabbage','calendar','calculator','candle','cannon',
+    'canoe','caramel','cardigan','carnival','carpet','carrot','cartwheel','celery','cello','chalkboard',
+    'chandelier','cheetah','chessboard','chisel','chocolate','cobbler','cockatoo','coffee','collar','concert',
+    'cookie','corridor','cotton','cradle','crayon','crossbow','crouton','cucumber','cupboard','cupcake',
+    'curtain','custard','cymbal','dandelion','diary','dinosaur','doorway','doughnut','drawbridge','dumpling',
+    'easel','eggplant','elevator','envelope','eraser','espresso','feather','festival','flannel','flashlight',
+    'flute','footpath','fortress','fudge','furnace','garden','garlic','gazebo','giraffe','goblet',
+    'gorilla','gumdrop','guitar','hammock','handbag','harmonica','hazel','helicopter','helmet','hexagon',
+    'hippo','holiday','iris','jacket','jigsaw','journal','jukebox','kangaroo','keyboard','kitchen',
+    'ladder','lemon','lemonade','leopard','library','lizard','lobby','macaroni','magazine','mandolin',
+    'marathon','marshmallow','mattress','meadow','medal','microphone','mitten','monument','muffin','mushroom',
+    'mustard','necklace','noodle','notebook','nutmeg','oatmeal','omelet','opera','orchard','orchestra',
+    'origami','ostrich','oven','palace','pancake','parachute','parade','parrot','parsley','pavilion',
+    'peacock','peanut','pelican','pencil','pepper','piano','pickle','picnic','pillow','pinecone',
+    'pinwheel','platypus','playground','pocket','popcorn','porcupine','postcard','pretzel','pudding','pumpkin',
+    'puppet','puzzle','pyramid','radish','raft','railway','raisin','recipe','ribbon','rudder',
+    'sailboat','salmon','sandal','sandwich','scarecrow','scarf','scissors','scooter','sculpture','shovel',
+    'snorkel','sofa','spaceship','spatula','spinach','sponge','stadium','staircase','stapler','stopwatch',
+    'submarine','suitcase','swordfish','tambourine','tapestry','teacup','teapot','theater','thimble','ticket',
+    'toaster','tomato','toolbox','tractor','treasure','tricycle','trombone','trophy','trumpet','tuba',
+    'turnip','tuxedo','ukulele','umbrella','uniform','vacuum','violin','waffle','wagon','wallet',
+    'wardrobe','whisker','wreath','xylophone','yogurt','zeppelin','zipper',
 )
 
 # ---------------------------------------------------------------------------
@@ -234,6 +278,7 @@ COLORS = {
     'Green': '\033[92m',
     'Yellow': '\033[93m',
     'DarkYellow': '\033[33m',
+    'Blue': '\033[94m',
     'Cyan': '\033[96m',
     'Magenta': '\033[95m',
     'DarkGray': '\033[90m',
@@ -265,7 +310,7 @@ class Score:
 # Generation logic
 # ---------------------------------------------------------------------------
 
-def substitute(text):
+def substitute(text: str) -> str:
     return ''.join(SUBSTITUTION_MAP.get(ch, ch) for ch in text)
 
 
@@ -471,8 +516,16 @@ def get_display_bundle(settings):
 
 def copy_to_clipboard(password):
     try:
-        import pyperclip
-        pyperclip.copy(password)
+        try:
+            import pyperclip
+        except ImportError:
+            # Fall back to the clipboard tool built into macOS
+            pbcopy = shutil.which('pbcopy')
+            if pbcopy is None:
+                raise
+            subprocess.run([pbcopy], input=password, text=True, check=True)
+        else:
+            pyperclip.copy(password)
         print(colorize(f"  Copied '{password}' to clipboard.", 'Green'))
     except Exception:
         print(colorize('  Clipboard not available on this system.', 'Yellow'))
