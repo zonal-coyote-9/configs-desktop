@@ -464,7 +464,7 @@ def read_word_types(settings):
 def copy_to_clipboard(username):
     try:
         try:
-            import pyperclip
+            import pyperclip  # pyright: ignore[reportMissingModuleSource]
         except ImportError:
             # Fall back to the clipboard tool built into macOS
             pbcopy = shutil.which('pbcopy')
