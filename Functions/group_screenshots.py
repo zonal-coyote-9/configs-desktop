@@ -67,7 +67,7 @@ def print_plan(plan, base):
     print(f"\n{moves} file(s) would move" + (f", {conflicts} onto an existing file" if conflicts else "") + ".")
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "source_folder",
@@ -80,3 +80,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     group_screenshots(args.source_folder, report=args.report)
+
+
+if __name__ == "__main__":
+    main()

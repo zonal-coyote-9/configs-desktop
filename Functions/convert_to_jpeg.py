@@ -83,7 +83,7 @@ def convert_to_jpeg(files, fix_extension_if_jpeg=False, remove_original_extensio
             print(f" [Error: {e}]")
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="+", help="Image file(s) to convert to JPEG")
     parser.add_argument(
@@ -107,3 +107,7 @@ if __name__ == "__main__":
         report_conversions(args.files, args.fix_extension_if_jpeg, args.remove_original_extension)
     else:
         convert_to_jpeg(args.files, args.fix_extension_if_jpeg, args.remove_original_extension)
+
+
+if __name__ == "__main__":
+    main()

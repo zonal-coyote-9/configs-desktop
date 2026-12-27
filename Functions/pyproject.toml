@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "desktop-functions"
+version = "1.0.0"
+description = "Command-line utilities: password and username generators, image conversion, and file sorting"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow",
+    "pillow-heif",
+    "pyperclip",
+]
+
+[project.scripts]
+genpass = "generate_password:main"
+genuser = "generate_username:main"
+convert-to-jpeg = "convert_to_jpeg:main"
+group-downloads = "group_downloads:main"
+group-photos = "group_photos:main"
+group-screenshots = "group_screenshots:main"
+
+[tool.setuptools]
+py-modules = [
+    "convert_to_jpeg",
+    "generate_password",
+    "generate_username",
+    "group_downloads",
+    "group_photos",
+    "group_screenshots",
+]

@@ -77,7 +77,7 @@ def print_plan(plan, base):
     print(f"\n{moves} file(s) would move" + (f", {conflicts} onto an existing file" if conflicts else "") + ".")
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder_path", help="Folder containing the Downloads directory to sort")
     parser.add_argument("--report", action="store_true",
@@ -85,3 +85,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     group_downloads(args.folder_path, args.report)
+
+
+if __name__ == "__main__":
+    main()
