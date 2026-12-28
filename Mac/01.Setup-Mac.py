@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 import argparse
-import gzip
-import hashlib
-import io
-import json
 import os
-import platform
 import re
 import shutil
 import subprocess
@@ -13,7 +8,6 @@ import sys
 import threading
 import time
 import urllib.request
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,28 +44,14 @@ BREW_PATHS = (Path("/opt/homebrew/bin/brew"), Path("/usr/local/bin/brew"))
 @dataclass(frozen=True)
 class App:
     name: str
-    # "formula", "cask", "mas" (Mac App Store, by numeric ID), or one of these for tools
-    # Homebrew's own catalog doesn't carry:
-    #   "tap"       - space-separated packages from a third-party Homebrew tap
-    #   "uv"        - Python command-line tool installed with uv, from PyPI unless the id
-    #                 is "name @ git+URL"
-    #   "github"    - standalone program from a GitHub release (see GITHUB_TOOLS)
-    #   "zimmerman" - Eric Zimmerman's forensic tools
+    # "formula", "cask", "mas" (Mac App Store, by numeric ID) or "uv" (Python command-line tool
+    # installed with uv, from PyPI unless the id is "name @ git+URL")
     kind: str
     id: str
 
 
-# Tools that aren't in a package manager: downloaded to IR_TOOLS_DIR, with commands in BIN_DIR.
-IR_TOOLS_DIR = Path.home() / ".local" / "share" / "ir-tools"
+# Where uv puts its commands.
 BIN_DIR = Path.home() / ".local" / "bin"
-
-# GitHub repo -> (command name, release file for Apple silicon, release file for Intel)
-GITHUB_TOOLS = {
-    "Velocidex/velociraptor": ("velociraptor", r"-darwin-arm64\.gz$", r"-darwin-amd64\.gz$"),
-    "mandiant/capa": ("capa", r"-macos-arm64\.zip$", r"-macos\.zip$"),
-}
-
-ZIMMERMAN_URL = "https://tools.ericzimmermanstools.com"
 
 
 # Same categories and order as Setup-Windows.ps1, so an app lives in the same menu on
@@ -146,27 +126,6 @@ CATEGORIES = [
         App("Claude", "cask", "claude"),
         App("Claude Code", "cask", "claude-code"),
         App("ChatGPT", "cask", "chatgpt"),
-    ]),
-    # Same tools as the Fedora and Windows scripts where they exist, otherwise the closest
-    # equivalent. Wireshark is in Utilities.
-    ("Incident Response", [
-        App("Velociraptor (evidence collection and hunting)", "github", "Velocidex/velociraptor"),
-        App("osquery (query system state with SQL)", "cask", "osquery"),
-        App("Volatility 3 (memory forensics)", "uv", "volatility3"),
-        App("YARA (match files against malware rules)", "formula", "yara"),
-        App("capa (identify what a program can do)", "github", "mandiant/capa"),
-        App("oletools (malicious Office files)", "uv", "oletools"),
-        App("Cutter (reverse engineering)", "cask", "cutter"),
-        App("ClamAV (malware scanner)", "formula", "clamav"),
-        App("ExifTool (file metadata)", "formula", "exiftool"),
-        App("Nmap (network discovery)", "formula", "nmap"),
-        App("The Sleuth Kit (disk forensics)", "formula", "sleuthkit"),
-        App("KnockKnock (persistence checks)", "cask", "knockknock"),
-        App("Sysinternals for Mac (all available)", "tap",
-            " ".join(f"microsoft/sysinternalstap/{t}" for t in ("procdump", "procexp", "zoomit", "jcd", "listent"))),
-        App("Eric Zimmerman's tools (command-line ones)", "zimmerman", "ericzimmermanstools.com"),
-        # NetworkMiner needs 32-bit Mono on a Mac, which macOS dropped in 10.15.
-        App("Zeek (network forensics - counterpart to NetworkMiner)", "formula", "zeek"),
     ]),
     # Mac-only: modern CLI replacements picked up by ~/.bash_aliases/unix.sh. Each alias
     # there only turns on when its tool is installed, so skipping any of these is safe.
@@ -346,12 +305,6 @@ def install_homebrew():
     run(["brew", "upgrade"])
 
 
-def download(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "setup-script"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
-
-
 def ensure_bin_dir_on_path():
     BIN_DIR.mkdir(parents=True, exist_ok=True)
     if str(BIN_DIR) not in os.environ.get("PATH", "").split(":"):
@@ -363,89 +316,12 @@ def ensure_bin_dir_on_path():
             f.write(f"{line}\n")
 
 
-def write_program(path, content):
-    """Swap the file in whole, so a copy that's running isn't modified underneath itself."""
-    temp = path.with_name(path.name + ".new")
-    temp.write_bytes(content)
-    temp.chmod(0o755)
-    temp.replace(path)
-
-
-def install_github_tool(repo):
-    command, arm_pattern, intel_pattern = GITHUB_TOOLS[repo]
-    pattern = arm_pattern if platform.machine() == "arm64" else intel_pattern
-    release = json.loads(download(f"https://api.github.com/repos/{repo}/releases/latest"))
-    asset = next((a for a in release["assets"] if re.search(pattern, a["name"])), None)
-    if not asset:
-        raise RuntimeError(f"no Mac download in {repo} {release['tag_name']}")
-
-    content = download(asset["browser_download_url"])
-    # GitHub publishes a SHA-256 for each file; refuse anything that doesn't match it.
-    if asset.get("digest") != f"sha256:{hashlib.sha256(content).hexdigest()}":
-        raise RuntimeError(f"checksum missing or wrong for {asset['name']}")
-
-    if asset["name"].endswith(".zip"):
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            program = archive.read(command)
-    else:
-        program = gzip.decompress(content)
-    ensure_bin_dir_on_path()
-    write_program(BIN_DIR / command, program)
-    print(f"{command} {release['tag_name']} installed to {BIN_DIR}")
-
-
-def install_zimmerman_tools():
-    """The author's own downloader only handles Windows paths, so fetch the .NET builds
-    directly. Windows-only programs are left out."""
-    if not shutil.which("dotnet") and not run(["brew", "install", "dotnet"]):
-        raise RuntimeError(".NET is needed to run these tools")
-    page = download(ZIMMERMAN_URL).decode()
-    urls = sorted(set(re.findall(r"https://download\.ericzimmermanstools\.com/net/[\w.-]+\.zip", page)))
-    if not urls:
-        raise RuntimeError(f"no downloads found on {ZIMMERMAN_URL}")
-
-    ensure_bin_dir_on_path()
-    installed, failed = [], []
-    for url in urls:
-        name = url.rsplit("/", 1)[1].removesuffix(".zip")
-        if name == "VSCMount":  # mounts Windows volume shadow copies
-            continue
-        try:
-            with zipfile.ZipFile(io.BytesIO(download(url))) as archive:
-                configs = [n for n in archive.namelist() if n.endswith(".runtimeconfig.json")]
-                if not configs or b"Microsoft.WindowsDesktop.App" in archive.read(configs[0]):
-                    continue  # graphical, Windows only
-                folder = IR_TOOLS_DIR / "zimmerman" / name
-                archive.extractall(folder)
-        except (OSError, zipfile.BadZipFile) as e:
-            print(f"Warning: {name}: {e}")
-            failed.append(name)
-            continue
-        dll = folder / configs[0].replace(".runtimeconfig.json", ".dll")
-        # Roll forward: the tools target .NET 10, and Homebrew's dotnet may be newer.
-        launcher = f'#!/bin/sh\nDOTNET_ROLL_FORWARD=Major exec dotnet "{dll}" "$@"\n'
-        write_program(BIN_DIR / name, launcher.encode())
-        installed.append(name)
-    print(f"Installed to {BIN_DIR}: {', '.join(installed)}")
-    if failed:
-        raise RuntimeError(f"couldn't download {', '.join(failed)}")
-
-
 def install_app(app):
-    if app.kind == "tap":
-        return run(["brew", "install", *app.id.split()])
     if app.kind == "uv":
         if not shutil.which("uv") and not run(["brew", "install", "uv"]):
             return False
         ensure_bin_dir_on_path()
         return run(["uv", "tool", "install", app.id])
-    if app.kind in ("github", "zimmerman"):
-        try:
-            install_github_tool(app.id) if app.kind == "github" else install_zimmerman_tools()
-            return True
-        except (OSError, RuntimeError, KeyError, ValueError, zipfile.BadZipFile) as e:
-            print(f"Warning: {app.name}: {e}")
-            return False
     if app.kind == "formula":
         return run(["brew", "install", app.id])
     if app.kind == "cask":
@@ -550,14 +426,8 @@ def report_setup(requested_name=None):
     uv_tools = _installed(["uv", "tool", "list"])
     for category, apps in CATEGORIES:
         for app in apps:
-            if app.kind == "tap":
-                found = all(i.rsplit("/", 1)[1] in formulae | casks for i in app.id.split())
-            elif app.kind == "uv":
+            if app.kind == "uv":
                 found = app.id.split()[0] in uv_tools
-            elif app.kind == "github":
-                found = (BIN_DIR / GITHUB_TOOLS[app.id][0]).exists()
-            elif app.kind == "zimmerman":
-                found = (IR_TOOLS_DIR / "zimmerman").is_dir()
             elif app.kind == "formula":
                 found = app.id in formulae
             elif app.kind == "cask":

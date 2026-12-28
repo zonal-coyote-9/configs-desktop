@@ -9,6 +9,7 @@ Scripts for setting up, configuring, updating and hardening a Mac. They're numbe
 | 4 | [04.Update-Mac.py](04.Update-Mac.py) | Any time, for recurring updates |
 | 5 | [05.Secure-Mac.py](05.Secure-Mac.py) | Any time after setup (optional) |
 | 6 | [06.Separate-Admin-Mac.py](06.Separate-Admin-Mac.py) | Once, last (optional) |
+| 7 | [07.Setup-CyberTools-Mac.py](07.Setup-CyberTools-Mac.py) | Any time after setup, before 06 (optional) |
 | – | [MacSystemInfo.py](MacSystemInfo.py) | Any time, to see hardware/software details |
 
 ## Requirements
@@ -29,7 +30,7 @@ Every script that changes something also has **`-Report`**: it compares this Mac
 Gets a freshly installed Mac ready:
 
 1. Sets the computer name (see `-MachineName` below).
-2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, Incident Response, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
+2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
 3. Installs the Xcode Command Line Tools (a system dialog appears; click through it).
 4. Installs Homebrew and adds it to your shell's `PATH`.
 5. Installs the apps you picked with Homebrew, or the Mac App Store for App Store apps. `mas` (the App Store command-line tool) is installed automatically if you picked any App Store apps. Any failures are listed at the end.
@@ -49,15 +50,6 @@ Gets a freshly installed Mac ready:
 | `-Report` | Checks the computer name, the Xcode Command Line Tools, Homebrew and **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too). Add `-MachineName` to check a specific name. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
-
-**Incident Response menu:** tools for collecting and analysing evidence, the same as on Fedora and Windows where possible.
-
-- **From Homebrew:** osquery, YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, KnockKnock (shows what starts automatically), Zeek and Microsoft's Mac versions of the Sysinternals tools (ProcDump, Process Explorer, ZoomIt, jcd and listent).
-- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
-- **Downloaded to `~/.local`:** Velociraptor, capa and Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows. `~/.local/bin` is added to your `PATH`, so open a new terminal to use them.
-- **NetworkMiner** doesn't run natively on current macOS, so Zeek takes its place.
-- **ClamAV** needs virus definitions before its first scan: copy `$(brew --prefix)/etc/clamav/freshclam.conf.sample` to `freshclam.conf` in the same folder, delete its `Example` line, then run `freshclam`.
-- `04.Update-Mac.py` updates the Homebrew and `uv` tools. To update the downloaded ones, pick them again in this script.
 
 **Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`.
 
@@ -206,6 +198,53 @@ The admin account is never deleted automatically — remove it in System Setting
 
 ---
 
+## 07.Setup-CyberTools-Mac.py — cyber security tools (optional)
+
+Installs tools picked from two menus, **Incident Response** and **OSINT**. The same tools are used on all three platforms where possible. It needs Homebrew, which `01.Setup-Mac.py` installs. Run it before `06.Separate-Admin-Mac.py`, because many of the installs need admin rights.
+
+```bash
+./07.Setup-CyberTools-Mac.py -Run           # choose tools from the menus
+./07.Setup-CyberTools-Mac.py -InstallAll    # no menus - install every tool
+./07.Setup-CyberTools-Mac.py -Report        # what's missing - changes nothing
+```
+
+| Option | What it does |
+|---|---|
+| `-Run` | Asks which tools you want, then installs them. |
+| `-InstallAll` | Skips the menus and installs every tool in both categories. |
+| `-Report` | Shows which tools are installed. It checks **every tool in the catalog**, so ones you'd skip show up as missing too. |
+
+**Menu keys:** `A` = all tools in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
+
+**Incident Response** — tools for collecting and analysing evidence:
+
+- Velociraptor, osquery, Volatility 3, YARA, capa, oletools, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit and KnockKnock (shows what starts automatically).
+- Microsoft's Mac versions of the Sysinternals tools: ProcDump, Process Explorer, ZoomIt, jcd and listent.
+- Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows.
+- Zeek, in place of NetworkMiner, which doesn't run natively on current macOS.
+
+**OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
+
+- **People and accounts:** Sherlock and Maigret (find a username across sites), GHunt (Google accounts), Instaloader (Instagram posts and metadata).
+- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices).
+- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), Tor Browser.
+- **Analysis:** Maltego (link analysis), Google Earth Pro (geolocation).
+- **Accounts needed:** Maltego asks you to sign in. Shodan needs an API key (`shodan init KEY`), and GHunt needs a Google login (`ghunt login`); use a separate account, not your own.
+
+**Where they come from:**
+
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Sherlock, Maigret, GHunt, dnstwist, Shodan, waybackpack and Instaloader.
+- **Downloaded to `~/.local`:** Velociraptor, capa, gowitness and the Zimmerman tools. `~/.local/bin` is added to your `PATH`, so open a new terminal to use them.
+- **From Homebrew:** everything else.
+
+**Good to know:**
+
+- **ClamAV** needs virus definitions before its first scan: copy `$(brew --prefix)/etc/clamav/freshclam.conf.sample` to `freshclam.conf` in the same folder, delete its `Example` line, then run `freshclam`.
+- `04.Update-Mac.py` updates the Homebrew and `uv` tools. To update the downloaded ones, pick them again in this script.
+- Only scan or investigate systems and people you're authorised to.
+
+---
+
 ## MacSystemInfo.py — system information
 
 Prints hardware, software, storage, power and display details using `system_profiler`.
@@ -278,6 +317,15 @@ python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-de
 python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py) -Report
 # Create the admin account, then demote yours
 python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py) -Run
+```
+
+### 07.Setup-CyberTools-Mac.py
+
+```bash
+# Show which tools are installed (changes nothing)
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/07.Setup-CyberTools-Mac.py) -Report
+# Choose tools and install them
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/07.Setup-CyberTools-Mac.py) -Run
 ```
 
 ### MacSystemInfo.py

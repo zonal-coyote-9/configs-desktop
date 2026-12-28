@@ -61,6 +61,8 @@ if (-not ($Run -or $MachineName -or $InstallAll -or $Report)) {
 
 $scriptRoot = Split-Path -Parent $PSCommandPath
 
+# Apps come from winget, except those with Kind = 'uv': Python command-line tools installed with
+# uv, from PyPI unless the Id is "name @ git+URL".
 $categories = @(
     [pscustomobject]@{
         Name = 'Comms'
@@ -158,36 +160,8 @@ $categories = @(
             [pscustomobject]@{ Name = 'Claude Code'; Id = 'Anthropic.ClaudeCode' }
             [pscustomobject]@{ Name = 'ChatGPT'; Id = '9NT1R1C2HH7J' }
         )
-    },
-    # Same tools as the Mac and Fedora scripts where they exist, otherwise the closest
-    # equivalent. Wireshark is in Utilities. Apps without a Kind come from winget; the others:
-    #   uv           - Python command-line tool installed with uv, from PyPI unless the Id is
-    #                  "name @ git+URL"
-    #   capa / zimmerman / networkminer - downloaded from their authors into $irToolsDir
-    [pscustomobject]@{
-        Name = 'Incident Response'
-        Apps = @(
-            [pscustomobject]@{ Name = 'Velociraptor (evidence collection and hunting)'; Id = 'Velocidex.Velociraptor' }
-            [pscustomobject]@{ Name = 'osquery (query system state with SQL)'; Id = 'osquery.osquery' }
-            [pscustomobject]@{ Name = 'Volatility 3 (memory forensics)'; Id = 'volatility3'; Kind = 'uv' }
-            # Exact: otherwise winget also matches VirusTotal.YARA-X and refuses to choose.
-            [pscustomobject]@{ Name = 'YARA (match files against malware rules)'; Id = 'VirusTotal.YARA'; Exact = $true }
-            [pscustomobject]@{ Name = 'capa (identify what a program can do)'; Id = 'mandiant/capa'; Kind = 'capa' }
-            [pscustomobject]@{ Name = 'oletools (malicious Office files)'; Id = 'oletools'; Kind = 'uv' }
-            [pscustomobject]@{ Name = 'Cutter (reverse engineering)'; Id = 'Rizin.Cutter' }
-            [pscustomobject]@{ Name = 'ClamAV (malware scanner)'; Id = 'Cisco.ClamAV' }
-            [pscustomobject]@{ Name = 'ExifTool (file metadata)'; Id = 'OliverBetz.ExifTool' }
-            [pscustomobject]@{ Name = 'Nmap (network discovery)'; Id = 'Insecure.Nmap' }
-            [pscustomobject]@{ Name = 'Autopsy (disk forensics, built on The Sleuth Kit)'; Id = 'SleuthKit.Autopsy' }
-            [pscustomobject]@{ Name = 'Sysinternals Suite (all tools)'; Id = 'Microsoft.Sysinternals.Suite' }
-            [pscustomobject]@{ Name = "Eric Zimmerman's tools (all tools)"; Id = 'ericzimmermanstools.com'; Kind = 'zimmerman' }
-            [pscustomobject]@{ Name = 'NetworkMiner (network forensics)'; Id = 'netresec.com'; Kind = 'networkminer' }
-        )
     }
 )
-
-# Tools that aren't in winget are downloaded here.
-$irToolsDir = Join-Path "$env:LOCALAPPDATA" 'Programs\ir-tools'
 
 function Show-CategoryMenu {
     param(
@@ -276,21 +250,6 @@ function Update-SessionPath {
     $env:PATH = (@('Machine', 'User') | ForEach-Object { [Environment]::GetEnvironmentVariable('PATH', $_) }) -join ';'
 }
 
-function Add-ToUserPath([string]$Folder) {
-    $current = [Environment]::GetEnvironmentVariable('PATH', 'User')
-    if (($current -split ';') -notcontains $Folder) {
-        [Environment]::SetEnvironmentVariable('PATH', (@($current, $Folder) | Where-Object { $_ }) -join ';', 'User')
-    }
-    Update-SessionPath
-}
-
-function Add-StartMenuShortcut([string]$Name, [string]$Target) {
-    $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"))
-    $shortcut.TargetPath = $Target
-    $shortcut.Save()
-}
-
 function Install-UvTool([string]$Package) {
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Install-WingetApp -Name 'uv' -Id 'astral-sh.uv' -Exact
@@ -305,68 +264,6 @@ function Install-UvTool([string]$Package) {
     & uv tool update-shell
 }
 
-function Install-Capa {
-    $release = Invoke-RestMethod 'https://api.github.com/repos/mandiant/capa/releases/latest'
-    $asset = $release.assets | Where-Object name -Like '*-windows.zip' | Select-Object -First 1
-    if (-not $asset) { throw "no Windows download in capa $($release.tag_name)" }
-
-    $folder = Join-Path $irToolsDir 'bin'
-    New-Item -ItemType Directory -Path $folder -Force | Out-Null
-    $zip = Join-Path $irToolsDir $asset.name
-    try {
-        Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
-        # GitHub publishes a SHA-256 for each file; refuse anything that doesn't match it.
-        if ($asset.digest -ne "sha256:$((Get-FileHash $zip -Algorithm SHA256).Hash)") {
-            throw "checksum missing or wrong for $($asset.name)"
-        }
-        Expand-Archive $zip -DestinationPath $folder -Force
-    }
-    finally {
-        Remove-Item $zip -ErrorAction SilentlyContinue
-    }
-    Add-ToUserPath $folder
-}
-
-function Install-ZimmermanTools {
-    # The graphical tools need the .NET Desktop Runtime.
-    Install-WingetApp -Name '.NET Desktop Runtime 10' -Id 'Microsoft.DotNet.DesktopRuntime.10' -Exact
-
-    $folder = Join-Path $irToolsDir 'ZimmermanTools'
-    New-Item -ItemType Directory -Path $folder -Force | Out-Null
-    $zip = Join-Path $folder 'Get-ZimmermanTools.zip'
-    Invoke-WebRequest 'https://download.ericzimmermanstools.com/Get-ZimmermanTools.zip' -OutFile $zip -UseBasicParsing
-    Expand-Archive $zip -DestinationPath $folder -Force
-    Remove-Item $zip
-    # The author's own downloader. Re-running it only fetches tools that changed.
-    & (Join-Path $folder 'Get-ZimmermanTools.ps1') -Dest $folder -NetVersion 10 -NoUpdate
-
-    $tools = Join-Path $folder 'net'
-    if (-not (Get-ChildItem $tools -Filter *.exe -Recurse -ErrorAction SilentlyContinue)) { throw 'no tools were downloaded' }
-    Add-ToUserPath $tools
-    Add-StartMenuShortcut "Eric Zimmerman's Tools" $tools
-}
-
-function Install-NetworkMiner {
-    New-Item -ItemType Directory -Path $irToolsDir -Force | Out-Null
-    $zip = Join-Path $irToolsDir 'NetworkMiner.zip'
-    $unpacked = Join-Path $irToolsDir 'NetworkMiner.new'
-    $folder = Join-Path $irToolsDir 'NetworkMiner'
-    try {
-        Invoke-WebRequest 'https://www.netresec.com/?download=NetworkMiner' -OutFile $zip -UseBasicParsing
-        Expand-Archive $zip -DestinationPath $unpacked -Force
-        # Copied over the top, never deleted first: NetworkMiner keeps extracted evidence
-        # (AssembledFiles) in its own folder.
-        New-Item -ItemType Directory -Path $folder -Force | Out-Null
-        $source = Get-ChildItem $unpacked -Directory -Filter 'NetworkMiner_*' | Select-Object -First 1
-        if (-not $source) { throw 'unexpected contents in the NetworkMiner download' }
-        Get-ChildItem $source.FullName -Force | Copy-Item -Destination $folder -Recurse -Force
-    }
-    finally {
-        Remove-Item $zip, $unpacked -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    Add-StartMenuShortcut 'NetworkMiner' (Join-Path $folder 'NetworkMiner.exe')
-}
-
 function Install-App($App) {
     if (-not $App.Kind) {
         Install-WingetApp -Name $App.Name -Id $App.Id -Exact:([bool]$App.Exact)
@@ -375,12 +272,7 @@ function Install-App($App) {
     Write-Host "Installing $($App.Name)..." -ForegroundColor Green
     try {
         $ErrorActionPreference = 'Stop'
-        switch ($App.Kind) {
-            'uv' { Install-UvTool $App.Id }
-            'capa' { Install-Capa }
-            'zimmerman' { Install-ZimmermanTools }
-            'networkminer' { Install-NetworkMiner }
-        }
+        Install-UvTool $App.Id
     }
     catch {
         Write-Warning "Installation failed for $($App.Name): $($_.Exception.Message)"
@@ -389,12 +281,7 @@ function Install-App($App) {
 
 # For apps winget doesn't know about.
 function Test-NonWingetApp($App) {
-    switch ($App.Kind) {
-        'uv' { [bool]((Get-Command uv -ErrorAction SilentlyContinue) -and ((& uv tool list 2>$null) -match "^$(($App.Id -split ' ')[0]) ")) }
-        'capa' { Test-Path (Join-Path $irToolsDir 'bin\capa.exe') }
-        'zimmerman' { Test-Path (Join-Path $irToolsDir 'ZimmermanTools\net') }
-        'networkminer' { Test-Path (Join-Path $irToolsDir 'NetworkMiner\NetworkMiner.exe') }
-    }
+    [bool]((Get-Command uv -ErrorAction SilentlyContinue) -and ((& uv tool list 2>$null) -match "^$(($App.Id -split ' ')[0]) "))
 }
 
 function Set-MachineName([string]$RequestedName) {

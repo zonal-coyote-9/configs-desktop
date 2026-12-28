@@ -9,11 +9,12 @@ Scripts for setting up, configuring, updating and hardening **Fedora Workstation
 | 4 | [04.Update-Fedora.sh](04.Update-Fedora.sh) | Any time, for recurring updates |
 | 5 | [05.Secure-Fedora.sh](05.Secure-Fedora.sh) | Any time after setup (optional) |
 | 6 | [06.Separate-Admin-Fedora.sh](06.Separate-Admin-Fedora.sh) | Once, last (optional) |
+| 7 | [07.Setup-CyberTools-Fedora.sh](07.Setup-CyberTools-Fedora.sh) | Any time after setup, before 06 (optional) |
 
 ## Requirements
 
 - Fedora Workstation with GNOME and `dnf`.
-- Run scripts 01, 02 and 04 as your **normal user** (they use `sudo` themselves where needed). Run 05 and 06 with `sudo`.
+- Run scripts 01, 02, 04 and 07 as your **normal user** (they use `sudo` themselves where needed). Run 05 and 06 with `sudo`.
 - Run 01 and 02 from a terminal **inside your GNOME session** — GNOME settings and extensions need it.
 - All scripts are safe to re-run: steps that are already done are skipped or re-applied with the same result.
 
@@ -21,7 +22,7 @@ If a script won't run, make it executable first: `chmod +x *.sh`.
 
 Running any script with no options just shows its help — nothing changes until you pass `-Run` (or the script's own options). Options work with one dash or two and in any capitalization, so `-InstallAll` and `--install-all` are the same.
 
-Every script also has **`-Report`**: it compares this machine with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 04 it doesn't need `sudo` either.
+Every script also has **`-Report`**: it compares this machine with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02, 04 and 07 it doesn't need `sudo` either.
 
 ---
 
@@ -32,7 +33,7 @@ Gets a freshly installed Fedora system ready:
 1. Sets the hostname (see `-MachineName` below).
 2. Adds the RPM Fusion repositories (for codecs and drivers Fedora doesn't ship) and upgrades the whole system.
 3. **Reboots if the upgrade needs it**, after a 10-second countdown (Ctrl+C cancels). Just run the script again afterwards — it picks up where it left off.
-4. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI and Incident Response. This comes *after* the reboot check, so you only answer once. Everything after this runs unattended.
+4. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others and AI. This comes *after* the reboot check, so you only answer once. Everything after this runs unattended.
 5. Switches Flatpak to Flathub and installs your picks (Flathub or `dnf`). VS Code comes from Microsoft's own repository; picking Wireshark also adds you to the `wireshark` group so you can capture packets.
 6. Always installs: git and archive tools (7-Zip, unrar), Microsoft core fonts, AppImage support, AMD graphics drivers with hardware video acceleration, full multimedia codecs, GNOME Tweaks and a set of GNOME extensions (Dash to Panel, Blur my Shell, Just Perfection, Bluetooth Battery Meter, Background Logo).
 
@@ -51,15 +52,6 @@ Gets a freshly installed Fedora system ready:
 | `-Report` | Checks the hostname, RPM Fusion, pending updates, Flathub, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too), the codec/driver/font packages and the GNOME extensions. Add `-MachineName` to check a specific hostname. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit, or numbers such as `1,3`.
-
-**Incident Response menu:** tools for collecting and analysing evidence, the same as on Mac and Windows where possible.
-
-- **From Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit and chkrootkit.
-- **From their makers' repositories, added when picked:** osquery, and Microsoft's Linux versions of the Sysinternals tools (ProcDump, Process Monitor and Sysmon). Sysmon is installed but doesn't start recording until you set it up with `sudo sysmon -accepteula -i`.
-- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
-- **Downloaded to `~/.local`:** Velociraptor, capa, NetworkMiner and Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows. NetworkMiner opens saved captures here; use Wireshark to capture.
-- **ClamAV** needs virus definitions before its first scan: run `sudo freshclam`.
-- `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update the downloaded ones, pick them again in this script.
 
 **Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`.
 
@@ -191,6 +183,55 @@ The admin account is never deleted automatically — remove it with `sudo userde
 
 ---
 
+## 07.Setup-CyberTools-Fedora.sh — cyber security tools (optional)
+
+Installs tools picked from two menus, **Incident Response** and **OSINT**. The same tools are used on all three platforms where possible. Run it as your normal user. Run it before `06.Separate-Admin-Fedora.sh`, because many of the installs need admin rights.
+
+```bash
+./07.Setup-CyberTools-Fedora.sh -Run           # choose tools from the menus
+./07.Setup-CyberTools-Fedora.sh -InstallAll    # no menus - install every tool
+./07.Setup-CyberTools-Fedora.sh -Report        # what's missing - changes nothing
+```
+
+| Option | What it does |
+|---|---|
+| `-Run` | Asks which tools you want, then installs them. |
+| `-InstallAll` | Skips the menus and installs every tool in both categories. |
+| `-Report` | Shows which tools are installed. It checks **every tool in the catalog**, so ones you'd skip show up as missing too. |
+
+**Menu keys:** `A` = all tools in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
+
+**Incident Response** — tools for collecting and analysing evidence:
+
+- Velociraptor, osquery, Volatility 3, YARA, capa, oletools, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit and chkrootkit.
+- Microsoft's Linux versions of the Sysinternals tools: ProcDump, Process Monitor and Sysmon. Sysmon is installed but doesn't start recording until you set it up with `sudo sysmon -accepteula -i`.
+- Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows.
+- NetworkMiner, which opens saved captures here; use Wireshark to capture.
+
+**OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
+
+- **People and accounts:** Sherlock and Maigret (find a username across sites), GHunt (Google accounts), Instaloader (Instagram posts and metadata).
+- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices).
+- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), Tor Browser.
+- **Analysis:** Maltego (link analysis), Google Earth Pro (geolocation).
+- **Accounts needed:** Maltego asks you to sign in. Shodan needs an API key (`shodan init KEY`), and GHunt needs a Google login (`ghunt login`); use a separate account, not your own.
+
+**Where they come from:**
+
+- **Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, chkrootkit, Subfinder, Tor Browser and Google Earth Pro.
+- **Their makers' repositories, added when picked:** osquery and the Sysinternals tools.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader.
+- **Downloaded to `~/.local`:** Velociraptor, capa, NetworkMiner, Amass, gowitness and the Zimmerman tools.
+- **maltego.com:** Maltego. Its package isn't signed, so `dnf` can't check who made it. Picking it also turns on Adoptium's repository, for the Java 17 it needs.
+
+**Good to know:**
+
+- **ClamAV** needs virus definitions before its first scan: run `sudo freshclam`.
+- `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update Maltego and the ones downloaded to `~/.local`, pick them again in this script.
+- Only scan or investigate systems and people you're authorised to.
+
+---
+
 ## Terminal/
 
 Terminal files installed by `02.Configure-Fedora.sh` — not run directly:
@@ -251,4 +292,13 @@ sudo bash -c 'bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9
 bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh) -Report
 # Create the admin account, then demote yours
 sudo bash -c 'bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh) -Run'
+```
+
+### 07.Setup-CyberTools-Fedora.sh
+
+```bash
+# Show which tools are installed (changes nothing)
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/07.Setup-CyberTools-Fedora.sh) -Report
+# Choose tools and install them
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/07.Setup-CyberTools-Fedora.sh) -Run
 ```

@@ -9,6 +9,7 @@ PowerShell scripts for setting up, configuring, updating and hardening Windows 1
 | 4 | [04.Update-Windows.ps1](04.Update-Windows.ps1) | Any time, for recurring updates | Administrator |
 | 5 | [05.Secure-Windows.ps1](05.Secure-Windows.ps1) | Any time after setup (optional) | Administrator |
 | 6 | [06.Separate-Admin-Windows.ps1](06.Separate-Admin-Windows.ps1) | Once, last (optional) | Administrator (`-Report`: any) |
+| 7 | [07.Setup-CyberTools-Windows.ps1](07.Setup-CyberTools-Windows.ps1) | Any time after setup, before 06 (optional) | Administrator recommended (`-Report`: any) |
 | – | [New-EdgeProfile.ps1](New-EdgeProfile.ps1) | Any time | Your normal user |
 
 ## Before you start
@@ -29,14 +30,14 @@ To open an Administrator PowerShell: right-click **Terminal** (or PowerShell) �
 
 All scripts are safe to re-run: steps that are already done are skipped or re-applied with the same result. Running any script with no parameters just shows its help — nothing changes until you pass `-Run` (or the script's own parameters). Run `Get-Help .\<script>.ps1 -Full` for the complete built-in help.
 
-Every script also has **`-Report`**: it compares this PC with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 06 it doesn't need Administrator either.
+Every script also has **`-Report`**: it compares this PC with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02, 06 and 07 it doesn't need Administrator either.
 
 ---
 
 ## 01.Setup-Windows.ps1 — first-run setup
 
 1. Offers to rename the PC (see `-MachineName` below). Renaming needs an Administrator shell and takes effect after a restart.
-2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI and Incident Response — then installs them, mostly with `winget`. Any failures are reported as warnings.
+2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others and AI — then installs them, mostly with `winget`. Any failures are reported as warnings.
 3. Runs some environment-specific steps (see the note below).
 
 ```powershell
@@ -56,15 +57,6 @@ Every script also has **`-Report`**: it compares this PC with what the script wo
 | `-Report` | Changes nothing. Checks the computer name, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too) and, unless `-SkipPostInstallSteps` is given, the Windows Terminal settings link into Proton Drive. Doesn't need Administrator. Faster if the `Microsoft.WinGet.Client` PowerShell module is installed; otherwise it asks winget about each app in turn. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
-
-**Incident Response menu:** tools for collecting and analysing evidence, the same as on Mac and Fedora where possible.
-
-- **From `winget`:** Velociraptor, osquery, YARA, Cutter, ClamAV, ExifTool, Nmap, Autopsy and the full Sysinternals Suite.
-- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
-- **Downloaded to `%LOCALAPPDATA%\Programs\ir-tools`:** capa, NetworkMiner and all of Eric Zimmerman's tools. NetworkMiner and the Zimmerman tools folder get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
-- **ClamAV** needs a `freshclam.conf` and a run of `freshclam` before its first scan.
-- Antivirus software may flag some of these tools. Check before installing them on a work PC.
-- `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones, pick them again in this script.
 
 **Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`, which also installs Git if it's missing.
 
@@ -200,8 +192,54 @@ The admin account is never deleted automatically — remove it in Settings › A
 **Afterwards:**
 - Sign out and back in to finish. Windows that are already elevated keep their rights until closed.
 - UAC prompts ask for the admin account's name and password instead of just **Yes**.
-- To run the Administrator scripts (01, 04, 05), right-click PowerShell or Terminal › **Run as administrator** and sign in as the admin account.
+- To run the Administrator scripts (01, 04, 05, 07), right-click PowerShell or Terminal › **Run as administrator** and sign in as the admin account.
 - Only direct membership of Administrators is removed. If your account also gets admin rights through a group (for example a domain group added to Administrators), it keeps them, and `-Report` can't see that.
+
+---
+
+## 07.Setup-CyberTools-Windows.ps1 — cyber security tools (optional)
+
+Installs tools picked from two menus, **Incident Response** and **OSINT**. The same tools are used on all three platforms where possible. Run it before `06.Separate-Admin-Windows.ps1`, because many of the installs need admin rights.
+
+```powershell
+.\07.Setup-CyberTools-Windows.ps1 -Run           # choose tools from the menus
+.\07.Setup-CyberTools-Windows.ps1 -InstallAll    # no menus - install every tool
+.\07.Setup-CyberTools-Windows.ps1 -Report        # what's missing - changes nothing
+```
+
+| Parameter | What it does |
+|---|---|
+| `-Run` | Asks which tools you want, then installs them. |
+| `-InstallAll` | Skips the menus and installs every tool in both categories. |
+| `-Report` | Shows which tools are installed. It checks **every tool in the catalog**, so ones you'd skip show up as missing too. |
+
+**Menu keys:** `A` = all tools in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
+
+**Incident Response** — tools for collecting and analysing evidence:
+
+- Velociraptor, osquery, Volatility 3, YARA, capa, oletools, Cutter, ClamAV, ExifTool, Nmap and Autopsy (built on The Sleuth Kit).
+- The full Sysinternals Suite, all of Eric Zimmerman's tools, and NetworkMiner.
+
+**OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
+
+- **People and accounts:** Sherlock and Maigret (find a username across sites), GHunt (Google accounts), Instaloader (Instagram posts and metadata).
+- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices).
+- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), Tor Browser.
+- **Analysis:** Maltego (link analysis), Google Earth Pro (geolocation).
+- **Accounts needed:** Maltego asks you to sign in. Shodan needs an API key (`shodan init KEY`), and GHunt needs a Google login (`ghunt login`); use a separate account, not your own.
+
+**Where they come from:**
+
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader. `uv` is installed if it's missing, and so is Git for theHarvester.
+- **Downloaded to `%LOCALAPPDATA%\Programs\cyber-tools`:** capa, Amass, Subfinder, gowitness, NetworkMiner and the Zimmerman tools. NetworkMiner and the Zimmerman tools folder get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
+- **From `winget`:** everything else.
+
+**Good to know:**
+
+- **ClamAV** needs a `freshclam.conf` and a run of `freshclam` before its first scan.
+- Antivirus software may flag some of these tools. Check before installing them on a work PC.
+- `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones, pick them again in this script.
+- Only scan or investigate systems and people you're authorised to.
 
 ---
 
@@ -287,6 +325,15 @@ irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Window
 irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1 -OutFile ($f = "$env:TEMP\06.Separate-Admin-Windows.ps1"); if ($?) { & $f -Report }
 # Create the admin account, then demote yours - needs an Administrator PowerShell
 irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1 -OutFile ($f = "$env:TEMP\06.Separate-Admin-Windows.ps1"); if ($?) { & $f -Run }
+```
+
+### 07.Setup-CyberTools-Windows.ps1
+
+```powershell
+# Show which tools are installed (changes nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/07.Setup-CyberTools-Windows.ps1 -OutFile ($f = "$env:TEMP\07.Setup-CyberTools-Windows.ps1"); if ($?) { & $f -Report }
+# Choose tools and install them
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/07.Setup-CyberTools-Windows.ps1 -OutFile ($f = "$env:TEMP\07.Setup-CyberTools-Windows.ps1"); if ($?) { & $f -Run }
 ```
 
 ### New-EdgeProfile.ps1

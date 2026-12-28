@@ -108,12 +108,8 @@ done
 #   claudecode - Anthropic's official Claude Code installer (installs to ~/.local)
 #   weblink - an app-grid launcher that opens the given URL in your browser, for
 #             services with no official Linux desktop app
-#   osquery - osquery's own repo (added on demand)
-#   msrepo  - space-separated packages from Microsoft's Fedora repo (added on demand)
 #   uv      - Python command-line tool installed with uv, from PyPI unless the id is
 #             "name @ git+URL"
-#   github  - standalone program from a GitHub release (see github_tool_info)
-#   zimmerman / networkminer - downloaded from their authors' sites
 cat_comms=(
     "Discord|flatpak|com.discordapp.Discord"
     "Slack|flatpak|com.slack.Slack"
@@ -174,41 +170,8 @@ cat_others=(
     "Steam|flatpak|com.valvesoftware.Steam"
     "Bambu Studio|flatpak|com.bambulab.BambuStudio"
 )
-# Same tools as the Mac and Windows scripts where they exist, otherwise the closest
-# equivalent. Wireshark is in Utilities.
-cat_ir=(
-    "Velociraptor (evidence collection and hunting)|github|Velocidex/velociraptor"
-    "osquery (query system state with SQL)|osquery|osquery"
-    "Volatility 3 (memory forensics)|uv|volatility3"
-    "YARA (match files against malware rules)|dnf|yara"
-    "capa (identify what a program can do)|github|mandiant/capa"
-    "oletools (malicious Office files)|uv|oletools"
-    "Cutter (reverse engineering)|flatpak|re.rizin.cutter"
-    "ClamAV (malware scanner)|dnf|clamav"
-    "ExifTool (file metadata)|dnf|perl-Image-ExifTool"
-    "Nmap (network discovery)|dnf|nmap"
-    "The Sleuth Kit (disk forensics)|dnf|sleuthkit"
-    "chkrootkit (rootkit checks)|dnf|chkrootkit"
-    "Sysinternals for Linux (all available)|msrepo|procdump procmon sysmonforlinux"
-    "Eric Zimmerman's tools (command-line ones)|zimmerman|ericzimmermanstools.com"
-    "NetworkMiner (network forensics)|networkminer|netresec.com"
-)
-category_names=("Comms" "Media" "Office Apps" "Utilities" "Cloud Storage" "Dev" "Creative" "Others" "AI" "Incident Response")
-category_arrays=(cat_comms cat_media cat_office cat_utilities cat_cloud cat_dev cat_creative cat_others cat_ai cat_ir)
-
-# Tools that aren't in a repo: downloaded to IR_TOOLS_DIR, with commands in BIN_DIR.
-IR_TOOLS_DIR="$HOME/.local/share/ir-tools"
-BIN_DIR="$HOME/.local/bin"
-
-# Prints "command release-file-pattern" for a github entry on this machine's processor.
-github_tool_info() {
-    local arm=0
-    [[ "$(uname -m)" == "aarch64" ]] && arm=1
-    case "$1" in
-        Velocidex/velociraptor) [[ $arm -eq 1 ]] && echo 'velociraptor -linux-arm64\.gz$' || echo 'velociraptor -linux-amd64\.gz$' ;;
-        mandiant/capa) [[ $arm -eq 1 ]] && echo 'capa -linux-arm64\.zip$' || echo 'capa -v[0-9.]+-linux\.zip$' ;;
-    esac
-}
+category_names=("Comms" "Media" "Office Apps" "Utilities" "Cloud Storage" "Dev" "Creative" "Others" "AI")
+category_arrays=(cat_comms cat_media cat_office cat_utilities cat_cloud cat_dev cat_creative cat_others cat_ai)
 
 # Installed on every machine, whatever apps are picked. Shared by the install steps
 # below and --report, so the two can't drift apart. Quoted globs are passed to dnf as
@@ -323,12 +286,7 @@ if [[ $REPORT -eq 1 ]]; then
                 flatpak) grep -qx "$id" <<< "$flatpaks" ;;
                 dnf) rpm -q "$id" >/dev/null 2>&1 ;;
                 vscode) rpm -q code >/dev/null 2>&1 ;;
-                osquery) rpm -q osquery >/dev/null 2>&1 ;;
-                msrepo) read -ra pkgs <<< "$id"; rpm -q "${pkgs[@]}" >/dev/null 2>&1 ;;
                 uv) grep -q "^${id%% *} " <<< "$uv_tools" ;;
-                github) read -r tool_command _ <<< "$(github_tool_info "$id")"; [[ -x "$BIN_DIR/$tool_command" ]] ;;
-                zimmerman) [[ -d "$IR_TOOLS_DIR/zimmerman" ]] ;;
-                networkminer) [[ -f "$IR_TOOLS_DIR/NetworkMiner/NetworkMiner.exe" ]] ;;
                 claudecode) command -v claude >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/claude" ]] ;;
                 weblink)
                     app_name="${name%% (*}"
@@ -526,12 +484,7 @@ selected_dnf=()
 want_vscode=0
 want_claude_code=0
 selected_weblinks=()
-want_osquery=0
-want_zimmerman=0
-want_networkminer=0
-selected_msrepo=()
 selected_uv=()
-selected_github=()
 for entry in "${selected_apps[@]}"; do
     IFS='|' read -r _ kind id <<< "$entry"
     case "$kind" in
@@ -540,15 +493,8 @@ for entry in "${selected_apps[@]}"; do
         vscode) want_vscode=1 ;;
         claudecode) want_claude_code=1 ;;
         weblink) selected_weblinks+=("$entry") ;;
-        osquery) want_osquery=1 ;;
-        msrepo) read -ra pkgs <<< "$id"; selected_msrepo+=("${pkgs[@]}") ;;
         uv) selected_uv+=("$id") ;;
-        github) selected_github+=("$id") ;;
-        zimmerman) want_zimmerman=1 ;;
-        networkminer) want_networkminer=1 ;;
     esac
-    # The scanner needs its updater to get virus definitions.
-    [[ "$kind|$id" == "dnf|clamav" ]] && selected_dnf+=(clamav-freshclam)
 done
 #endregion
 
@@ -576,150 +522,12 @@ if [[ " ${selected_dnf[*]} " == *" wireshark "* ]] && ! id -nG "$USER" | grep -q
 fi
 #endregion
 
-#region Incident response tools from outside Fedora's repos (only if selected)
-# A failure here is reported and the rest of setup carries on.
-install_github_tool() {
-    local repo="$1" cmd pattern json info name url digest tag tmp
-    read -r cmd pattern <<< "$(github_tool_info "$repo")"
-    json=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest") || return 1
-    info=$(python3 -c '
-import json, re, sys
-release = json.load(sys.stdin)
-for a in release["assets"]:
-    if re.search(sys.argv[1], a["name"]):
-        print(a["name"], a["browser_download_url"], a.get("digest") or "none", release["tag_name"])
-        break' "$pattern" <<< "$json") || return 1
-    read -r name url digest tag <<< "$info"
-    [[ -n "$name" ]] || { echo "No matching download in the latest $repo release" >&2; return 1; }
-
-    tmp=$(mktemp -d) || return 1
-    # GitHub publishes a SHA-256 for each file; refuse anything that doesn't match it.
-    if curl -fsSL -o "$tmp/$name" "$url" &&
-        [[ "$digest" == "sha256:$(sha256sum "$tmp/$name" | cut -d' ' -f1)" ]] &&
-        case "$name" in
-            *.zip) unzip -qo "$tmp/$name" "$cmd" -d "$tmp" ;;
-            *) gunzip -c "$tmp/$name" > "$tmp/$cmd" ;;
-        esac &&
-        mkdir -p "$BIN_DIR" && install -m 755 "$tmp/$cmd" "$BIN_DIR/$cmd"; then
-        rm -rf "$tmp"
-        log "$cmd" "$tag installed to $BIN_DIR"
-    else
-        rm -rf "$tmp"
-        echo "$name: download failed or its checksum is missing or wrong" >&2
-        return 1
-    fi
-}
-
-# The author's own downloader only handles Windows paths, so fetch the .NET builds
-# directly. Windows-only programs are left out.
-install_zimmerman_tools() {
-    local page url urls name tmp config dir failed=0
-    page=$(curl -fsSL https://tools.ericzimmermanstools.com) || return 1
-    urls=$(grep -oE 'https://download\.ericzimmermanstools\.com/net/[A-Za-z0-9_.-]+\.zip' <<< "$page" | sort -u)
-    [[ -n "$urls" ]] || { echo "No downloads found on the tools page" >&2; return 1; }
-    mkdir -p "$BIN_DIR"
-    tmp=$(mktemp -d) || return 1
-    for url in $urls; do
-        name=$(basename "$url" .zip)
-        [[ "$name" == VSCMount ]] && continue   # mounts Windows volume shadow copies
-        if ! curl -fsSL -o "$tmp/$name.zip" "$url" || ! unzip -qo "$tmp/$name.zip" -d "$tmp/$name"; then
-            echo "Couldn't download $name" >&2; failed=1; continue
-        fi
-        config=$(find "$tmp/$name" -name '*.runtimeconfig.json' | head -1)
-        # Skip the graphical, Windows-only ones.
-        [[ -z "$config" ]] || grep -q 'Microsoft.WindowsDesktop.App' "$config" && continue
-        dir="$IR_TOOLS_DIR/zimmerman/$name"
-        mkdir -p "$dir" && cp -R "$tmp/$name/." "$dir/" || { failed=1; continue; }
-        config="${config#"$tmp/$name/"}"
-        # Roll forward: the tools target .NET 10, and a newer one may be installed.
-        printf '#!/bin/sh\nDOTNET_ROLL_FORWARD=Major exec dotnet "%s" "$@"\n' \
-            "$dir/${config%.runtimeconfig.json}.dll" > "$BIN_DIR/$name"
-        chmod +x "$BIN_DIR/$name"
-        log "Zimmerman tools" "$name"
-    done
-    rm -rf "$tmp"
-    return $failed
-}
-
-install_networkminer() {
-    local tmp dir="$IR_TOOLS_DIR/NetworkMiner"
-    tmp=$(mktemp -d) || return 1
-    # Copied over the top, never deleted first: NetworkMiner keeps extracted evidence
-    # (AssembledFiles) in its own folder.
-    if curl -fsSL -o "$tmp/nm.zip" "https://www.netresec.com/?download=NetworkMiner" &&
-        unzip -qo "$tmp/nm.zip" -d "$tmp/nm" &&
-        mkdir -p "$dir" "$BIN_DIR" "$HOME/.local/share/applications" &&
-        cp -R "$tmp"/nm/NetworkMiner_*/. "$dir/"; then
-        rm -rf "$tmp"
-    else
-        rm -rf "$tmp"
-        return 1
-    fi
-    printf '#!/bin/sh\nexec mono "%s" --noupdatecheck "$@"\n' "$dir/NetworkMiner.exe" > "$BIN_DIR/networkminer"
-    chmod +x "$BIN_DIR/networkminer"
-    cat > "$HOME/.local/share/applications/networkminer.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=NetworkMiner
-Comment=Network forensics
-Exec="$BIN_DIR/networkminer"
-Icon=network-wired
-Categories=Network;
-EOF
-}
-
-if [[ $want_osquery -eq 1 ]]; then
-    sudo tee /etc/yum.repos.d/osquery.repo >/dev/null <<'EOF'
-[osquery]
-name=osquery
-baseurl=https://pkg.osquerypackages.com/rpm/$basearch/
-enabled=1
-gpgcheck=1
-gpgkey=https://pkg.osquery.io/rpm/GPG
-skip_if_unavailable=1
-EOF
-    sudo dnf install -y osquery
-fi
-
-if [[ ${#selected_msrepo[@]} -gt 0 ]]; then
-    # includepkgs limits this repo to Sysinternals, so its .NET and other packages can't
-    # replace Fedora's.
-    sudo tee /etc/yum.repos.d/microsoft-sysinternals.repo >/dev/null <<'EOF'
-[microsoft-sysinternals]
-name=Microsoft Sysinternals
-baseurl=https://packages.microsoft.com/fedora/$releasever/prod/
-enabled=1
-gpgcheck=1
-gpgkey=https://packages.microsoft.com/keys/microsoft-2025.asc https://packages.microsoft.com/keys/microsoft.asc
-includepkgs=procdump,procmon,sysmonforlinux,sysinternalsebpf
-skip_if_unavailable=1
-EOF
-    # One at a time, so one that's missing for this Fedora release doesn't block the rest.
-    for package in "${selected_msrepo[@]}"; do
-        sudo dnf install -y "$package" || log "Sysinternals" "WARNING: $package failed to install"
-    done
-fi
-
+#region Python command-line tools (only if selected)
 if [[ ${#selected_uv[@]} -gt 0 ]]; then
     sudo dnf install -y uv
     for package in "${selected_uv[@]}"; do
         uv tool install "$package" || log "$package" "WARNING: failed to install"
     done
-fi
-
-if [[ ${#selected_github[@]} -gt 0 || $want_zimmerman -eq 1 || $want_networkminer -eq 1 ]]; then
-    sudo dnf install -y unzip
-fi
-for repo in "${selected_github[@]}"; do
-    install_github_tool "$repo" || log "$repo" "WARNING: failed to install"
-done
-if [[ $want_zimmerman -eq 1 ]]; then
-    sudo dnf install -y dotnet-runtime-10.0
-    install_zimmerman_tools || log "Zimmerman tools" "WARNING: some tools failed to install"
-fi
-if [[ $want_networkminer -eq 1 ]]; then
-    sudo dnf install -y mono-devel mono-winforms libgdiplus gtk2
-    install_networkminer || log "NetworkMiner" "WARNING: failed to install"
 fi
 #endregion
 
