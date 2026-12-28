@@ -587,6 +587,8 @@ if __name__ == "__main__":
     selected = choose_apps(args.install_all)
     if not any(selected.values()):
         sys.exit("Nothing selected.")
-    start_sudo_keepalive()
+    # Bookmarks are only files on the Desktop, so they don't need the password.
+    if any(app.kind != "links" for apps in selected.values() for app in apps):
+        start_sudo_keepalive()
     ensure_brew_on_path(brew)
     install_selected(selected)

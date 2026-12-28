@@ -401,15 +401,18 @@ done
 #region sudo keep-alive
 # One password prompt up front, then keep sudo alive in the background for
 # the rest of the run instead of prompting repeatedly.
-sudo -v
-(
-    while true; do
-        sleep 60
-        kill -0 "$$" 2>/dev/null || exit
-        sudo -n true 2>/dev/null
-    done
-) &
-SUDO_KEEPALIVE_PID=$!
+# Bookmarks are only files on the Desktop, so they don't need it.
+if [[ ${#selected_links[@]} -lt ${#selected_apps[@]} ]]; then
+    sudo -v
+    (
+        while true; do
+            sleep 60
+            kill -0 "$$" 2>/dev/null || exit
+            sudo -n true 2>/dev/null
+        done
+    ) &
+    SUDO_KEEPALIVE_PID=$!
+fi
 trap '[[ -n "${SUDO_KEEPALIVE_PID:-}" ]] && kill "$SUDO_KEEPALIVE_PID" 2>/dev/null' EXIT
 #endregion
 
