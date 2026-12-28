@@ -13,7 +13,7 @@ Every platform follows the same general shape:
 4. **Update** — recurring, run any time to pull in OS/package updates. Not a first-run step.
 5. **Separate admin** — optional, one-time, run last. Creates a separate admin account and makes your everyday account a standard user.
 
-Each folder has its own README with full usage for every script: [Fedora](Fedora/README.md), [Mac](Mac/README.md), [Windows](Windows/README.md), [Git](Git/README.md), [Functions](Functions/README.md). The platform READMEs are also included in each platform's release download.
+Each folder has its own README with full usage for every script: [Fedora](Fedora/README.md), [Mac](Mac/README.md), [Windows](Windows/README.md), [Functions](Functions/README.md). The platform READMEs are also included in each platform's release download.
 
 Every Fedora, Mac and Windows script shows its help when run with no options and only makes changes once you pass `--run` / `-Run` (or the script's own options). Every script that makes changes also has `--report` / `-Report`, which compares the machine as it is with what the script would do, without changing anything.
 

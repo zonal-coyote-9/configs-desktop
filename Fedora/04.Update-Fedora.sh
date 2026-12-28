@@ -12,7 +12,7 @@
 
 print_usage() {
     echo "Usage: ./04.Update-Fedora.sh --run | --report"
-    echo "  Updates dnf packages, Flatpak apps and firmware (fwupdmgr), cleans the"
+    echo "  Updates dnf packages, Flatpak apps, uv tools and firmware (fwupdmgr), cleans the"
     echo "  package cache, removes orphaned packages, then reboots if one is needed."
     echo "  --run       Run the updates."
     echo "  --report    Show what's pending (updates, orphaned packages, reboot) without"
@@ -62,6 +62,17 @@ if [[ $REPORT -eq 1 ]]; then
     if command -v flatpak >/dev/null 2>&1; then
         count=$(flatpak remote-ls --updates 2>/dev/null | grep -c . || true)
         report_row "Flatpak" "Pending app updates" "0" "$count"
+    fi
+
+    if command -v uv >/dev/null 2>&1; then
+        # Outdated tools are listed as "name v1.0 [latest: 1.1]". Ones installed from GitHub
+        # aren't checked here, but the update itself does cover them.
+        if out=$(uv tool list --outdated 2>/dev/null); then
+            count=$(grep -cF '[latest:' <<< "$out" || true)
+        else
+            count="check failed"
+        fi
+        report_row "uv" "Outdated tools" "0" "$count"
     fi
 
     if command -v fwupdmgr >/dev/null 2>&1; then
@@ -119,6 +130,9 @@ sudo dnf update -y
 
 # Flatpak apps (most desktop apps from 01.Setup-Fedora.sh live here, not in dnf)
 command -v flatpak >/dev/null 2>&1 && flatpak update -y --noninteractive
+
+# Python command-line tools installed with uv
+command -v uv >/dev/null 2>&1 && uv tool upgrade --all
 
 # See what can be updated
 sudo fwupdmgr get-devices

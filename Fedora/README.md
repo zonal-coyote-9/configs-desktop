@@ -32,7 +32,7 @@ Gets a freshly installed Fedora system ready:
 1. Sets the hostname (see `--machine-name` below).
 2. Adds the RPM Fusion repositories (for codecs and drivers Fedora doesn't ship) and upgrades the whole system.
 3. **Reboots if the upgrade needs it**, after a 10-second countdown (Ctrl+C cancels). Just run the script again afterwards — it picks up where it left off.
-4. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others and AI. This comes *after* the reboot check, so you only answer once. Everything after this runs unattended.
+4. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI and Incident Response. This comes *after* the reboot check, so you only answer once. Everything after this runs unattended.
 5. Switches Flatpak to Flathub and installs your picks (Flathub or `dnf`). VS Code comes from Microsoft's own repository; picking Wireshark also adds you to the `wireshark` group so you can capture packets.
 6. Always installs: git and archive tools (7-Zip, unrar), Microsoft core fonts, AppImage support, AMD graphics drivers with hardware video acceleration, full multimedia codecs, GNOME Tweaks and a set of GNOME extensions (Dash to Panel, Blur my Shell, Just Perfection, Bluetooth Battery Meter, Background Logo).
 
@@ -51,6 +51,17 @@ Gets a freshly installed Fedora system ready:
 | `--report` | Checks the hostname, RPM Fusion, pending updates, Flathub, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too), the codec/driver/font packages and the GNOME extensions. Add `--machine-name` to check a specific hostname. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit, or numbers such as `1,3`.
+
+**Incident Response menu:** tools for collecting and analysing evidence, the same as on Mac and Windows where possible.
+
+- **From Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit and chkrootkit.
+- **From their makers' repositories, added when picked:** osquery, and Microsoft's Linux versions of the Sysinternals tools (ProcDump, Process Monitor and Sysmon). Sysmon is installed but doesn't start recording until you set it up with `sudo sysmon -accepteula -i`.
+- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
+- **Downloaded to `~/.local`:** Velociraptor, capa, NetworkMiner and Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows. NetworkMiner opens saved captures here; use Wireshark to capture.
+- **ClamAV** needs virus definitions before its first scan: run `sudo freshclam`.
+- `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update the downloaded ones, pick them again in this script.
+
+**Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`.
 
 **About the AI menu:** Claude and ChatGPT have no official Linux desktop apps, so choosing them adds an app-grid icon that opens claude.ai / chatgpt.com in your browser. Claude Code is installed properly, with Anthropic's official installer.
 
@@ -89,13 +100,16 @@ Updates everything in one go:
 
 1. System packages (`dnf update`).
 2. Flatpak apps.
-3. Device firmware (`fwupdmgr`) — this step may ask you to confirm.
-4. Cleans the package cache and removes packages nothing needs any more.
+3. Command-line tools installed with `uv`.
+4. Device firmware (`fwupdmgr`) — this step may ask you to confirm.
+5. Cleans the package cache and removes packages nothing needs any more.
 
 ```bash
 ./04.Update-Fedora.sh --run
 ./04.Update-Fedora.sh --report    # pending updates, orphaned packages, reboot needed - changes nothing
 ```
+
+`uv` keeps its tools per account, so if you use a separate admin account, run `uv tool upgrade --all` from your everyday account instead.
 
 > **Reboots immediately, without a countdown,** if the updates need it — save your work first.
 

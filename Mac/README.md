@@ -29,7 +29,7 @@ Every script that changes something also has **`--report`**: it compares this Ma
 Gets a freshly installed Mac ready:
 
 1. Sets the computer name (see `--machine-name` below).
-2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
+2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, Incident Response, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
 3. Installs the Xcode Command Line Tools (a system dialog appears; click through it).
 4. Installs Homebrew and adds it to your shell's `PATH`.
 5. Installs the apps you picked with Homebrew, or the Mac App Store for App Store apps. `mas` (the App Store command-line tool) is installed automatically if you picked any App Store apps. Any failures are listed at the end.
@@ -49,6 +49,17 @@ Gets a freshly installed Mac ready:
 | `--report` | Checks the computer name, the Xcode Command Line Tools, Homebrew and **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too). Add `--machine-name` to check a specific name. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
+
+**Incident Response menu:** tools for collecting and analysing evidence, the same as on Fedora and Windows where possible.
+
+- **From Homebrew:** osquery, YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, KnockKnock (shows what starts automatically), Zeek and Microsoft's Mac versions of the Sysinternals tools (ProcDump, Process Explorer, ZoomIt, jcd and listent).
+- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
+- **Downloaded to `~/.local`:** Velociraptor, capa and Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows. `~/.local/bin` is added to your `PATH`, so open a new terminal to use them.
+- **NetworkMiner** doesn't run natively on current macOS, so Zeek takes its place.
+- **ClamAV** needs virus definitions before its first scan: copy `$(brew --prefix)/etc/clamav/freshclam.conf.sample` to `freshclam.conf` in the same folder, delete its `Example` line, then run `freshclam`.
+- `04.Update-Mac.py` updates the Homebrew and `uv` tools. To update the downloaded ones, pick them again in this script.
+
+**Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`.
 
 > Cricut Design Space isn't available through Homebrew — install it from cricut.com/setup.
 
@@ -100,7 +111,8 @@ Updates everything in one go:
 
 1. Homebrew: `brew update`, upgrades all formulae and casks, cleans up old versions, and runs `brew doctor`.
 2. Mac App Store apps (if `mas` is installed).
-3. macOS itself with `softwareupdate --all --install`.
+3. Command-line tools installed with `uv`.
+4. macOS itself with `softwareupdate --all --install`.
 
 ```bash
 ./04.Update-Mac.py --run
@@ -108,6 +120,8 @@ Updates everything in one go:
 ```
 
 `--report` uses Homebrew's last-downloaded package list (refreshing it would change files), so run `brew update` first if you want an up-to-the-minute count.
+
+`uv` keeps its tools per account, so if you use a separate admin account, run `uv tool upgrade --all` from your everyday account instead.
 
 > **The Mac restarts automatically** if a macOS update needs it — save your work first.
 

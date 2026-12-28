@@ -36,7 +36,7 @@ Every script also has **`-Report`**: it compares this PC with what the script wo
 ## 01.Setup-Windows.ps1 — first-run setup
 
 1. Offers to rename the PC (see `-MachineName` below). Renaming needs an Administrator shell and takes effect after a restart.
-2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others and AI — then installs them with `winget`. Any failures are reported as warnings.
+2. Asks which apps you want from a menu per category — Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI and Incident Response — then installs them, mostly with `winget`. Any failures are reported as warnings.
 3. Runs some environment-specific steps (see the note below).
 
 ```powershell
@@ -56,6 +56,17 @@ Every script also has **`-Report`**: it compares this PC with what the script wo
 | `-Report` | Changes nothing. Checks the computer name, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too) and, unless `-SkipPostInstallSteps` is given, the Windows Terminal settings link into Proton Drive. Doesn't need Administrator. Faster if the `Microsoft.WinGet.Client` PowerShell module is installed; otherwise it asks winget about each app in turn. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
+
+**Incident Response menu:** tools for collecting and analysing evidence, the same as on Mac and Fedora where possible.
+
+- **From `winget`:** Velociraptor, osquery, YARA, Cutter, ClamAV, ExifTool, Nmap, Autopsy and the full Sysinternals Suite.
+- **From PyPI, using `uv`:** Volatility 3 (`vol`) and oletools (`olevba` and others).
+- **Downloaded to `%LOCALAPPDATA%\Programs\ir-tools`:** capa, NetworkMiner and all of Eric Zimmerman's tools. NetworkMiner and the Zimmerman tools folder get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
+- **ClamAV** needs a `freshclam.conf` and a run of `freshclam` before its first scan.
+- Antivirus software may flag some of these tools. Check before installing them on a work PC.
+- `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones, pick them again in this script.
+
+**Functions tools**, in the Utilities menu, are this repo's own commands such as `genpass` and `group-downloads` — see [Functions](../Functions/README.md). They're installed from GitHub with `uv`, which also installs Git if it's missing.
 
 > **Post-install step:** after the apps, the script runs [Terminal/TermSetup.ps1](Terminal/TermSetup.ps1), which links Windows Terminal's settings into your Proton Drive so they sync between machines. Proton Drive must be installed, signed in and syncing first — if it isn't, that step stops with a message. Use `-SkipPostInstallSteps` to leave it out.
 
@@ -102,12 +113,14 @@ Sign out and back in to see the changes everywhere.
 
 ## 04.Update-Windows.ps1 — recurring updates
 
-Installs pending Windows Update updates, triggers Microsoft Store app updates, and upgrades every app `winget` manages. This script is standalone and does not require `05.Secure-Windows.ps1`.
+Installs pending Windows Update updates, triggers Microsoft Store app updates, and upgrades every app `winget` manages and every tool installed with `uv`. This script is standalone and does not require `05.Secure-Windows.ps1`.
 
 ```powershell
 .\04.Update-Windows.ps1 -Run      # install updates
 .\04.Update-Windows.ps1 -Report   # just show what's pending
 ```
+
+`uv` keeps its tools per account, so if you use a separate admin account, run `uv tool upgrade --all` from your everyday account instead.
 
 Some Windows updates need a restart to finish; the script tells you if one is needed.
 

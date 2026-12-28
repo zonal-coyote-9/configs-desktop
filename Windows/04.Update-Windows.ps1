@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs pending Windows Update, Microsoft Store, and winget-managed app updates.
+    Installs pending Windows Update, Microsoft Store, winget-managed app and uv tool updates.
 
 .DESCRIPTION
     Pass -Run to install updates or -Report to show pending updates without installing
@@ -140,6 +140,21 @@ if (-not $winget) {
     Write-Host "[WingetUpdate] Upgrading all winget-managed apps..."
     winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --include-unknown
     Add-Result "WingetUpdate" "Upgrade all" "Done - review output above for any per-app failures"
+}
+#endregion
+
+#region uv tools
+# uv keeps tools per user, so this covers the account the script runs as.
+if (Get-Command uv -ErrorAction SilentlyContinue) {
+    if ($Report) {
+        # Outdated tools are listed as "name v1.0 [latest: 1.1]". Ones installed from GitHub
+        # aren't checked here, but the update itself does cover them.
+        $outdated = @(uv tool list --outdated | Where-Object { $_ -like '*`[latest:*' })
+        Add-ReportRow "UvTools" "Outdated tools" "0" $(if ($LASTEXITCODE -eq 0) { $outdated.Count } else { "check failed" })
+    } else {
+        uv tool upgrade --all
+        Add-Result "UvTools" "Upgrade all" $(if ($LASTEXITCODE -eq 0) { "Done" } else { "Failed - review output above" })
+    }
 }
 #endregion
 

@@ -56,6 +56,13 @@ def update_mas_apps():
     run(["mas", "upgrade"])
 
 
+def update_uv_tools():
+    if not shutil.which("uv"):
+        print("uv not installed, skipping uv tool updates")
+        return
+    run(["uv", "tool", "upgrade", "--all"])
+
+
 def update_macos():
     run(["sudo", "softwareupdate", "--all", "--install", "--force", "-R"])
 
@@ -114,6 +121,13 @@ def report_updates():
     else:
         report_row("App Store", "Outdated apps", "0", "mas not installed - not checked")
 
+    if shutil.which("uv"):
+        tools = output_lines(["uv", "tool", "list", "--outdated"])
+        # Outdated tools are listed as "name v1.0 [latest: 1.1]". Ones installed from GitHub
+        # aren't checked here, but the update itself does cover them.
+        report_row("uv", "Outdated tools", "0",
+                   sum("[latest:" in t for t in tools) if tools is not None else "check failed")
+
     print("Checking for macOS updates (this can take a minute)...")
     result = subprocess.run(["softwareupdate", "--list"], capture_output=True, text=True)
     labels = [line for line in (result.stdout + result.stderr).splitlines() if line.strip().startswith("* Label:")]
@@ -124,7 +138,7 @@ def report_updates():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Recurring maintenance: Homebrew formula/cask upgrades, "
-                                                 "Mac App Store updates (mas) and macOS software updates. "
+                                                 "Mac App Store updates (mas), uv tools and macOS software updates. "
                                                  "Run with no options to show this help.")
     parser.add_argument("--run", "--Run", action="store_true", help="Run the updates.")
     parser.add_argument("--report", "--Report", action="store_true",
@@ -144,4 +158,5 @@ if __name__ == "__main__":
     start_sudo_keepalive()
     update_homebrew()
     update_mas_apps()
+    update_uv_tools()
     update_macos()
