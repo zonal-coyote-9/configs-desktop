@@ -19,9 +19,9 @@ Scripts for setting up, configuring, updating and hardening **Fedora Workstation
 
 If a script won't run, make it executable first: `chmod +x *.sh`.
 
-Running any script with no options just shows its help — nothing changes until you pass `--run` (or the script's own options).
+Running any script with no options just shows its help — nothing changes until you pass `-Run` (or the script's own options). Options work with one dash or two and in any capitalization, so `-InstallAll` and `--install-all` are the same.
 
-Every script also has **`--report`**: it compares this machine with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 04 it doesn't need `sudo` either.
+Every script also has **`-Report`**: it compares this machine with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing and doesn't prompt; for 01, 02 and 04 it doesn't need `sudo` either.
 
 ---
 
@@ -29,7 +29,7 @@ Every script also has **`--report`**: it compares this machine with what the scr
 
 Gets a freshly installed Fedora system ready:
 
-1. Sets the hostname (see `--machine-name` below).
+1. Sets the hostname (see `-MachineName` below).
 2. Adds the RPM Fusion repositories (for codecs and drivers Fedora doesn't ship) and upgrades the whole system.
 3. **Reboots if the upgrade needs it**, after a 10-second countdown (Ctrl+C cancels). Just run the script again afterwards — it picks up where it left off.
 4. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI and Incident Response. This comes *after* the reboot check, so you only answer once. Everything after this runs unattended.
@@ -37,18 +37,18 @@ Gets a freshly installed Fedora system ready:
 6. Always installs: git and archive tools (7-Zip, unrar), Microsoft core fonts, AppImage support, AMD graphics drivers with hardware video acceleration, full multimedia codecs, GNOME Tweaks and a set of GNOME extensions (Dash to Panel, Blur my Shell, Just Perfection, Bluetooth Battery Meter, Background Logo).
 
 ```bash
-./01.Setup-Fedora.sh --run                              # asks for everything
-./01.Setup-Fedora.sh --install-all                      # no app menus - install every app
-./01.Setup-Fedora.sh --machine-name dev-laptop --install-all   # no prompts except sudo's password
-./01.Setup-Fedora.sh --report                           # what's missing - changes nothing
+./01.Setup-Fedora.sh -Run                               # asks for everything
+./01.Setup-Fedora.sh -InstallAll                        # no app menus - install every app
+./01.Setup-Fedora.sh -MachineName dev-laptop -InstallAll       # no prompts except sudo's password
+./01.Setup-Fedora.sh -Report                            # what's missing - changes nothing
 ```
 
 | Option | What it does |
 |---|---|
-| `--run` | Runs setup, asking for anything not given on the command line. Not needed when `--machine-name` or `--install-all` is given. |
-| `--machine-name NAME` | Hostname to set. Without it you're asked every run — passing it saves answering again after the mid-setup reboot. The "pretty" name is used as typed; the system hostname gets a cleaned-up version (`Tim's Laptop` → `tims-laptop`). |
-| `--install-all` | Skips the app menus and installs every app in every category. |
-| `--report` | Checks the hostname, RPM Fusion, pending updates, Flathub, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too), the codec/driver/font packages and the GNOME extensions. Add `--machine-name` to check a specific hostname. |
+| `-Run` | Runs setup, asking for anything not given on the command line. Not needed when `-MachineName` or `-InstallAll` is given. |
+| `-MachineName NAME` | Hostname to set. Without it you're asked every run — passing it saves answering again after the mid-setup reboot. The "pretty" name is used as typed; the system hostname gets a cleaned-up version (`Tim's Laptop` → `tims-laptop`). |
+| `-InstallAll` | Skips the app menus and installs every app in every category. |
+| `-Report` | Checks the hostname, RPM Fusion, pending updates, Flathub, **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too), the codec/driver/font packages and the GNOME extensions. Add `-MachineName` to check a specific hostname. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit, or numbers such as `1,3`.
 
@@ -67,7 +67,7 @@ Gets a freshly installed Fedora system ready:
 
 > The Adobe Acrobat Reader Flatpak wraps Adobe's Linux app, which hasn't been updated since 2013. GNOME's built-in document viewer is a maintained alternative.
 
-When it finishes, run `02.Configure-Fedora.sh --run`, then log out and back in so extensions and group changes take effect.
+When it finishes, run `02.Configure-Fedora.sh -Run`, then log out and back in so extensions and group changes take effect.
 
 ---
 
@@ -84,8 +84,8 @@ Applies preferences for your account:
 - **AirPlay speaker discovery**, so AirPlay speakers on your network appear in Sound settings. This is permanent (it survives reboots). On Fedora 43 and later it uses Fedora's `pipewire-config-raop` package; on older releases it writes the same setting to `~/.config/pipewire/`. The audio services restart once, so sound drops for about a second.
 
 ```bash
-./02.Configure-Fedora.sh --run       # apply the settings
-./02.Configure-Fedora.sh --report    # which settings would change - changes nothing
+./02.Configure-Fedora.sh -Run        # apply the settings
+./02.Configure-Fedora.sh -Report     # which settings would change - changes nothing
 ```
 
 It refuses to run as root or outside a desktop session, with an explanation.
@@ -105,8 +105,8 @@ Updates everything in one go:
 5. Cleans the package cache and removes packages nothing needs any more.
 
 ```bash
-./04.Update-Fedora.sh --run
-./04.Update-Fedora.sh --report    # pending updates, orphaned packages, reboot needed - changes nothing
+./04.Update-Fedora.sh -Run
+./04.Update-Fedora.sh -Report     # pending updates, orphaned packages, reboot needed - changes nothing
 ```
 
 `uv` keeps its tools per account, so if you use a separate admin account, run `uv tool upgrade --all` from your everyday account instead.
@@ -120,43 +120,43 @@ Updates everything in one go:
 Applies reversible security settings in independent categories. Must be run with `sudo`. Each category has three modes:
 
 - **Harden** (default): applies the settings.
-- **`--report`**: changes nothing; prints a table of each setting's expected and actual value, with mismatches listed at the end.
-- **`--restore-defaults`**: puts the selected categories back to Fedora's out-of-box settings.
+- **`-Report`**: changes nothing; prints a table of each setting's expected and actual value, with mismatches listed at the end.
+- **`-RestoreDefaults`**: puts the selected categories back to Fedora's out-of-box settings.
 
 ```bash
-sudo ./05.Secure-Fedora.sh --all --report     # see what would change - start here
-sudo ./05.Secure-Fedora.sh --all              # apply every standard category
-sudo ./05.Secure-Fedora.sh --firewall --ssh --sudo --selinux
-sudo ./05.Secure-Fedora.sh --ssh --sudo --restore-defaults
-sudo ./05.Secure-Fedora.sh --help             # full reference
+sudo ./05.Secure-Fedora.sh -All -Report       # see what would change - start here
+sudo ./05.Secure-Fedora.sh -All               # apply every standard category
+sudo ./05.Secure-Fedora.sh -Firewall -Ssh -Sudo -SELinux
+sudo ./05.Secure-Fedora.sh -Ssh -Sudo -RestoreDefaults
+sudo ./05.Secure-Fedora.sh -Help              # full reference
 ```
 
 | Category | What hardening does |
 |---|---|
-| `--firewall` | firewalld on, dropped packets logged. Warns if the default zone is "trusted". |
-| `--selinux` | SELinux set to Enforcing. Also reports whether Secure Boot and kernel lockdown are on (they can only be turned on in the PC's UEFI settings). |
-| `--luks` | Reports whether the disk is encrypted. It can't be turned on after install — reinstall with "Encrypt my data" ticked. |
-| `--ssh` | Turns the SSH server off. With `--keep-ssh`, keeps it on but hardened: no root login, key-only sign-in if keys are set up (add `--keep-password-auth` to keep passwords). |
-| `--network-discovery` | Turns off Avahi/mDNS and LLMNR network discovery. |
-| `--sudo` | sudo always asks for your password and logs every command to `/var/log/sudo.log`. |
-| `--services` | Disables rarely needed network services (rpcbind, NFS server, telnet, Samba, GNOME Remote Desktop) and automatic adding of network printers (cups-browsed). Removes telnet, TFTP, SNMP and FTP servers if installed. |
-| `--lockscreen` | 10-minute idle lock, no automounting of USB drives and no notifications on the lock screen (locked so users can't change them), automatic login off. The login screen asks for your user name instead of listing accounts. |
-| `--audit` | Installs and enables `auditd`, with rules watching account files, sudo configuration, logins and privileged commands, plus the RHEL 9 STIG's rules for kernel modules, mounts, permission changes, failed file access and time changes. Audit log files raised to 32 MB. |
-| `--credential-hardening` | Passwords must be 14+ characters with 3 of 4 character types and can't repeat any of your last 10; 15-minute lockout after 10 wrong attempts. |
-| `--attack-surface-extras` | Kernel and network hardening settings (including the RHEL 9 STIG's: no source routing or ICMP redirects, unprivileged BPF and kexec off), core dumps off, rare filesystems blocked, Ctrl+Alt+Del reboot disabled. Restore takes full effect after a reboot. |
-| `--privacy` | Turns off automatic crash reporting, network connectivity checks, recent-files tracking and dnf's weekly anonymous "count me" ping (Fedora 41+). |
-| `--auto-update` | Installs security updates automatically every day (never reboots by itself). |
-| `--firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, local IP address hidden from WebRTC, DNS-over-HTTPS on (except `nativehome.net`, so home lab names keep working), TLS 1.2 minimum, pop-up blocker locked on. |
-| `--sysmon` | Installs Microsoft's Sysmon for Linux with a standard baseline configuration (downloads from Microsoft/GitHub). |
-| `--dnf-update` / `--flatpak-update` | Installs pending updates. `--report` shows how many are pending. |
+| `-Firewall` | firewalld on, dropped packets logged. Warns if the default zone is "trusted". |
+| `-SELinux` | SELinux set to Enforcing. Also reports whether Secure Boot and kernel lockdown are on (they can only be turned on in the PC's UEFI settings). |
+| `-Luks` | Reports whether the disk is encrypted. It can't be turned on after install — reinstall with "Encrypt my data" ticked. |
+| `-Ssh` | Turns the SSH server off. With `-KeepSsh`, keeps it on but hardened: no root login, key-only sign-in if keys are set up (add `-KeepPasswordAuth` to keep passwords). |
+| `-NetworkDiscovery` | Turns off Avahi/mDNS and LLMNR network discovery. |
+| `-Sudo` | sudo always asks for your password and logs every command to `/var/log/sudo.log`. |
+| `-Services` | Disables rarely needed network services (rpcbind, NFS server, telnet, Samba, GNOME Remote Desktop) and automatic adding of network printers (cups-browsed). Removes telnet, TFTP, SNMP and FTP servers if installed. |
+| `-Lockscreen` | 10-minute idle lock, no automounting of USB drives and no notifications on the lock screen (locked so users can't change them), automatic login off. The login screen asks for your user name instead of listing accounts. |
+| `-Audit` | Installs and enables `auditd`, with rules watching account files, sudo configuration, logins and privileged commands, plus the RHEL 9 STIG's rules for kernel modules, mounts, permission changes, failed file access and time changes. Audit log files raised to 32 MB. |
+| `-CredentialHardening` | Passwords must be 14+ characters with 3 of 4 character types and can't repeat any of your last 10; 15-minute lockout after 10 wrong attempts. |
+| `-AttackSurfaceExtras` | Kernel and network hardening settings (including the RHEL 9 STIG's: no source routing or ICMP redirects, unprivileged BPF and kexec off), core dumps off, rare filesystems blocked, Ctrl+Alt+Del reboot disabled. Restore takes full effect after a reboot. |
+| `-Privacy` | Turns off automatic crash reporting, network connectivity checks, recent-files tracking and dnf's weekly anonymous "count me" ping (Fedora 41+). |
+| `-AutoUpdate` | Installs security updates automatically every day (never reboots by itself). |
+| `-Firefox` | Firefox privacy policies: telemetry off, third-party cookies blocked, local IP address hidden from WebRTC, DNS-over-HTTPS on (except `nativehome.net`, so home lab names keep working), TLS 1.2 minimum, pop-up blocker locked on. |
+| `-Sysmon` | Installs Microsoft's Sysmon for Linux with a standard baseline configuration (downloads from Microsoft/GitHub). |
+| `-DnfUpdate` / `-FlatpakUpdate` | Installs pending updates. `-Report` shows how many are pending. |
 
-**Opt-in categories** — not included in `--all`; you must name them:
+**Opt-in categories** — not included in `-All`; you must name them:
 
 | Category | What it does |
 |---|---|
-| `--encrypted-dns` | Sends all DNS lookups encrypted (DNS-over-TLS) to Quad9. Your network's own domain, e.g. `nativehome.net`, still uses its DNS server. **Reconnect to the network (or restart) to apply fully.** |
-| `--privacy-strict` | Turns off location services and blocks the webcam — **breaks Zoom, Teams and other video apps** until restored. |
-| `--firefox-strict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**, and no site requests for your location. |
+| `-EncryptedDns` | Sends all DNS lookups encrypted (DNS-over-TLS) to Quad9. Your network's own domain, e.g. `nativehome.net`, still uses its DNS server. **Reconnect to the network (or restart) to apply fully.** |
+| `-PrivacyStrict` | Turns off location services and blocks the webcam — **breaks Zoom, Teams and other video apps** until restored. |
+| `-FirefoxStrict` | Stricter Firefox policies, including HTTPS-only mode, which **breaks plain-HTTP sites**, and no site requests for your location. |
 
 ---
 
@@ -165,8 +165,8 @@ sudo ./05.Secure-Fedora.sh --help             # full reference
 Moves your everyday account to a standard (non-admin) account, with a separate account for admin tasks. Run it **last**, after the other scripts (01 and 02 need your account to have `sudo`), from your everyday account:
 
 ```bash
-./06.Separate-Admin-Fedora.sh --report                      # see where you stand - changes nothing
-sudo ./06.Separate-Admin-Fedora.sh --new-admin localadmin   # create localadmin, then demote you
+./06.Separate-Admin-Fedora.sh -Report                       # see where you stand - changes nothing
+sudo ./06.Separate-Admin-Fedora.sh -NewAdmin localadmin     # create localadmin, then demote you
 ```
 
 1. Shows the plan and asks you to type `YES`.
@@ -176,11 +176,11 @@ sudo ./06.Separate-Admin-Fedora.sh --new-admin localadmin   # create localadmin,
 
 | Option | What it does |
 |---|---|
-| `--run` | Does the steps above, asking for the admin account's name. Not needed when `--new-admin` is given. |
-| `--new-admin NAME` | Name of the admin account to create or reuse. |
-| `--demote-user NAME` | The account to demote. Default: the user who ran `sudo`. |
-| `--report` | Shows whether you're in `wheel` and whether a separate admin account exists. Doesn't need `sudo`, so it works after you're demoted. |
-| `--restore-defaults` | Puts `--demote-user` back in `wheel`. Run it from the admin account (`su localadmin` in a terminal): `sudo ./06.Separate-Admin-Fedora.sh --restore-defaults --demote-user YOURNAME`. |
+| `-Run` | Does the steps above, asking for the admin account's name. Not needed when `-NewAdmin` is given. |
+| `-NewAdmin NAME` | Name of the admin account to create or reuse. |
+| `-DemoteUser NAME` | The account to demote. Default: the user who ran `sudo`. |
+| `-Report` | Shows whether you're in `wheel` and whether a separate admin account exists. Doesn't need `sudo`, so it works after you're demoted. |
+| `-RestoreDefaults` | Puts `-DemoteUser` back in `wheel`. Run it from the admin account (`su localadmin` in a terminal): `sudo ./06.Separate-Admin-Fedora.sh -RestoreDefaults -DemoteUser YOURNAME`. |
 
 The admin account is never deleted automatically — remove it with `sudo userdel -r NAME` if you no longer need it.
 
@@ -204,12 +204,51 @@ Terminal files installed by `02.Configure-Fedora.sh` — not run directly:
 
 ## Run directly from GitHub
 
-These commands download the latest version from the `main` branch to `/tmp` and run it. Run only the command for the script you want. Review a script before running it; these scripts can change system settings and install software. `02.Configure-Fedora.sh` run this way skips the prompt and palette, because those files live in `Terminal/` — clone the repository to get them.
+Each line is a complete command: copy one and paste it into a terminal. It always runs the latest version from the `main` branch. These scripts can change system settings and install software, so read a script before running it, and start with its `-Report` line where there is one. Add any other options from the sections above to the end; for the `sudo` lines, put them inside the closing quote.
+
+### 01.Setup-Fedora.sh
 
 ```bash
-curl -fsSL -o /tmp/01.Setup-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/01.Setup-Fedora.sh && bash /tmp/01.Setup-Fedora.sh --run
-curl -fsSL -o /tmp/02.Configure-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/02.Configure-Fedora.sh && bash /tmp/02.Configure-Fedora.sh --run
-curl -fsSL -o /tmp/04.Update-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/04.Update-Fedora.sh && bash /tmp/04.Update-Fedora.sh --run
-curl -fsSL -o /tmp/05.Secure-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/05.Secure-Fedora.sh && sudo bash /tmp/05.Secure-Fedora.sh --all --report
-curl -fsSL -o /tmp/06.Separate-Admin-Fedora.sh https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh && bash /tmp/06.Separate-Admin-Fedora.sh --report
+# Show what would change (changes nothing)
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/01.Setup-Fedora.sh) -Report
+# Run setup - if it reboots, run it again afterwards
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/01.Setup-Fedora.sh) -Run
+```
+
+### 02.Configure-Fedora.sh
+
+This one needs the files in `Terminal/`, so it downloads the whole repository to a temporary folder.
+
+```bash
+# Show what would change (changes nothing)
+d=$(mktemp -d) && curl -fsSL https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.tar.gz | tar xz -C "$d" && bash "$d/configs-desktop-main/Fedora/02.Configure-Fedora.sh" -Report
+# Apply the settings
+d=$(mktemp -d) && curl -fsSL https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.tar.gz | tar xz -C "$d" && bash "$d/configs-desktop-main/Fedora/02.Configure-Fedora.sh" -Run
+```
+
+### 04.Update-Fedora.sh
+
+```bash
+# Show pending updates (installs nothing)
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/04.Update-Fedora.sh) -Report
+# Install updates - may reboot without a countdown
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/04.Update-Fedora.sh) -Run
+```
+
+### 05.Secure-Fedora.sh
+
+```bash
+# Show what would change (changes nothing)
+sudo bash -c 'bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/05.Secure-Fedora.sh) -All -Report'
+# Apply every standard category
+sudo bash -c 'bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/05.Secure-Fedora.sh) -All'
+```
+
+### 06.Separate-Admin-Fedora.sh
+
+```bash
+# Show where you stand (changes nothing)
+bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh) -Report
+# Create the admin account, then demote yours
+sudo bash -c 'bash <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Fedora/06.Separate-Admin-Fedora.sh) -Run'
 ```

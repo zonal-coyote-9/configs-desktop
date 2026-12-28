@@ -68,12 +68,27 @@ fi
 INSTALL_ALL=0
 MACHINE_NAME=""
 REPORT=0
+# Accept PowerShell-style switches too, so the same ones work on every platform:
+# -InstallAll, -installall and --Install-All all mean --install-all.
+SWITCHES=(--run --report --install-all --machine-name --help)
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == -* ]]; then
+        key="${arg//-/}"
+        for switch in "${SWITCHES[@]}"; do
+            [[ "${key,,}" == "${switch//-/}" ]] && arg="$switch"
+        done
+    fi
+    args+=("$arg")
+done
+set -- "${args[@]}"
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --run|--Run) ;;
-        --report|--Report) REPORT=1 ;;
-        --install-all|--Install-All) INSTALL_ALL=1 ;;
-        --machine-name|--Machine-Name)
+        --run) ;;
+        --report) REPORT=1 ;;
+        --install-all) INSTALL_ALL=1 ;;
+        --machine-name)
             if [[ -z "${2:-}" ]]; then
                 echo "$1 needs a value, e.g. $1 my-laptop" >&2
                 exit 1

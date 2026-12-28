@@ -81,6 +81,21 @@ if [[ $# -eq 0 ]]; then
     exit 0
 fi
 
+# Accept PowerShell-style switches too, so the same ones work on every platform:
+# -InstallAll, -installall and --Install-All all mean --install-all.
+SWITCHES=(--run --report --restore-defaults --new-admin --demote-user --help)
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == -* ]]; then
+        key="${arg//-/}"
+        for switch in "${SWITCHES[@]}"; do
+            [[ "${key,,}" == "${switch//-/}" ]] && arg="$switch"
+        done
+    fi
+    args+=("$arg")
+done
+set -- "${args[@]}"
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --run) RUN=1 ;;

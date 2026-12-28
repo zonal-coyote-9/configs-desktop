@@ -26,6 +26,8 @@
     .\New-EdgeProfile.ps1 -Report
 #>
 
+# No positional values: otherwise a mistyped switch such as --report would be taken as a name.
+[CmdletBinding(PositionalBinding = $false)]
 param (
     [switch]$Run,
     $Profiles = ("Personal","School","ADM-CCE","ADM-TPM","ADM-Nativemode"),

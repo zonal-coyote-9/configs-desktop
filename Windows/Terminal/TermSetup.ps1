@@ -29,6 +29,8 @@
     .\TermSetup.ps1 -Report
 #>
 
+# No positional values: otherwise a mistyped switch such as --report would be ignored.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Run,
     [switch]$Report

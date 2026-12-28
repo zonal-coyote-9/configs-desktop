@@ -234,43 +234,77 @@ Windows Terminal and PowerShell configuration — not run directly:
 
 ## Run directly from GitHub
 
-Run these examples in PowerShell. They download the latest version from the `main` branch to your temporary folder and run it. Run only the command group for the script you want. Review a script before running it; several scripts make system changes and need an Administrator PowerShell.
+Each line is a complete command: copy one and paste it into PowerShell. It always runs the latest version from the `main` branch. These scripts can change system settings and install software, so read a script before running it, and start with its `-Report` line where there is one. Add any other options from the sections above just before the closing `}`. If Windows says running scripts is disabled, see [Before you start](#before-you-start).
+
+### 01.Setup-Windows.ps1
+
+`-SkipPostInstallSteps` is needed because the last step uses `Terminal\TermSetup.ps1`, which this doesn't download. Run that separately, below. Renaming the PC needs an Administrator PowerShell.
 
 ```powershell
-# 01.Setup-Windows.ps1
-$script = Join-Path $env:TEMP '01.Setup-Windows.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/01.Setup-Windows.ps1' -OutFile $script
-& $script -Run -SkipPostInstallSteps
-
-# 02.Configure-Windows.ps1
-$script = Join-Path $env:TEMP '02.Configure-Windows.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/02.Configure-Windows.ps1' -OutFile $script
-& $script -Run
-
-# 04.Update-Windows.ps1
-$script = Join-Path $env:TEMP '04.Update-Windows.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/04.Update-Windows.ps1' -OutFile $script
-& $script -Run
-
-# 05.Secure-Windows.ps1
-$script = Join-Path $env:TEMP '05.Secure-Windows.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/05.Secure-Windows.ps1' -OutFile $script
-& $script -All -Report
-
-# 06.Separate-Admin-Windows.ps1
-$script = Join-Path $env:TEMP '06.Separate-Admin-Windows.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1' -OutFile $script
-& $script -Report
-
-# New-EdgeProfile.ps1
-$script = Join-Path $env:TEMP 'New-EdgeProfile.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/New-EdgeProfile.ps1' -OutFile $script
-& $script -Run
-
-# Terminal/TermSetup.ps1 (replaces the Terminal settings folder)
-$script = Join-Path $env:TEMP 'TermSetup.ps1'
-Invoke-WebRequest 'https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/Terminal/TermSetup.ps1' -OutFile $script
-& $script -Run
+# Show what would change (changes nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/01.Setup-Windows.ps1 -OutFile ($f = "$env:TEMP\01.Setup-Windows.ps1"); if ($?) { & $f -Report -SkipPostInstallSteps }
+# Run setup
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/01.Setup-Windows.ps1 -OutFile ($f = "$env:TEMP\01.Setup-Windows.ps1"); if ($?) { & $f -Run -SkipPostInstallSteps }
 ```
 
-`01.Setup-Windows.ps1` uses `-SkipPostInstallSteps` here because a single downloaded script can't reach `Terminal\TermSetup.ps1` next to it. `TermSetup.ps1` replaces the Windows Terminal settings folder; only run it after Proton Drive is installed and syncing.
+### 02.Configure-Windows.ps1
+
+This one needs the files in `Terminal\`, so it downloads the whole repository to your temporary folder. Use PowerShell 7 (`pwsh`) to include the Terminal settings.
+
+```powershell
+# Show what would change (changes nothing)
+irm https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.zip -OutFile ($z = "$env:TEMP\configs-desktop.zip"); if ($?) { Expand-Archive $z $env:TEMP -Force; & "$env:TEMP\configs-desktop-main\Windows\02.Configure-Windows.ps1" -Report }
+# Apply the settings
+irm https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.zip -OutFile ($z = "$env:TEMP\configs-desktop.zip"); if ($?) { Expand-Archive $z $env:TEMP -Force; & "$env:TEMP\configs-desktop-main\Windows\02.Configure-Windows.ps1" -Run }
+```
+
+### 04.Update-Windows.ps1
+
+Run from an **Administrator** PowerShell.
+
+```powershell
+# Show pending updates (installs nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/04.Update-Windows.ps1 -OutFile ($f = "$env:TEMP\04.Update-Windows.ps1"); if ($?) { & $f -Report }
+# Install updates
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/04.Update-Windows.ps1 -OutFile ($f = "$env:TEMP\04.Update-Windows.ps1"); if ($?) { & $f -Run }
+```
+
+### 05.Secure-Windows.ps1
+
+Run from an **Administrator** PowerShell.
+
+```powershell
+# Show what would change (changes nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/05.Secure-Windows.ps1 -OutFile ($f = "$env:TEMP\05.Secure-Windows.ps1"); if ($?) { & $f -All -Report }
+# Apply every standard category
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/05.Secure-Windows.ps1 -OutFile ($f = "$env:TEMP\05.Secure-Windows.ps1"); if ($?) { & $f -All }
+```
+
+### 06.Separate-Admin-Windows.ps1
+
+```powershell
+# Show where you stand (changes nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1 -OutFile ($f = "$env:TEMP\06.Separate-Admin-Windows.ps1"); if ($?) { & $f -Report }
+# Create the admin account, then demote yours - needs an Administrator PowerShell
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/06.Separate-Admin-Windows.ps1 -OutFile ($f = "$env:TEMP\06.Separate-Admin-Windows.ps1"); if ($?) { & $f -Run }
+```
+
+### New-EdgeProfile.ps1
+
+```powershell
+# Show which profiles exist (opens nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/New-EdgeProfile.ps1 -OutFile ($f = "$env:TEMP\New-EdgeProfile.ps1"); if ($?) { & $f -Report }
+# Create the default profiles
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/New-EdgeProfile.ps1 -OutFile ($f = "$env:TEMP\New-EdgeProfile.ps1"); if ($?) { & $f -Run }
+```
+
+### Terminal/TermSetup.ps1
+
+**Replaces the Windows Terminal settings folder.** Only run it once Proton Drive is installed, signed in and syncing.
+
+```powershell
+# Show whether the settings are already linked (changes nothing)
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/Terminal/TermSetup.ps1 -OutFile ($f = "$env:TEMP\TermSetup.ps1"); if ($?) { & $f -Report }
+# Link the settings into Proton Drive
+irm https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Windows/Terminal/TermSetup.ps1 -OutFile ($f = "$env:TEMP\TermSetup.ps1"); if ($?) { & $f -Run }
+```

@@ -44,7 +44,8 @@
     Renames the PC and installs every app with no prompts.
 #>
 
-[CmdletBinding()]
+# No positional values: otherwise a mistyped switch such as --report would be taken as a name.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Run,
     [string]$MachineName,

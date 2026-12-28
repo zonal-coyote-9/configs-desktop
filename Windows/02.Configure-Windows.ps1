@@ -43,7 +43,8 @@
     Shows which settings, and which folders, would change - changes nothing.
 #>
 
-[CmdletBinding()]
+# No positional values: otherwise a mistyped switch such as --report would be taken as a name.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Run,
     [string]$CloudStorage,

@@ -300,6 +300,25 @@ if [[ $# -eq 0 ]]; then
     exit 0
 fi
 
+# Accept PowerShell-style switches too, so the same ones work on every platform:
+# -InstallAll, -installall and --Install-All all mean --install-all.
+SWITCHES=(--all --firewall --selinux --luks --ssh --keep-ssh --keep-password-auth
+    --network-discovery --encrypted-dns --sudo --services --lockscreen --audit
+    --credential-hardening --attack-surface-extras --privacy --privacy-strict
+    --auto-update --firefox --firefox-strict --sysmon --dnf-update --flatpak-update
+    --restore-defaults --report --help)
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == -* ]]; then
+        key="${arg//-/}"
+        for switch in "${SWITCHES[@]}"; do
+            [[ "${key,,}" == "${switch//-/}" ]] && arg="$switch"
+        done
+    fi
+    args+=("$arg")
+done
+set -- "${args[@]}"
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --all) ALL=1 ;;

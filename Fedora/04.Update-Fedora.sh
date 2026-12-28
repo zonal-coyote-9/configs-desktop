@@ -22,10 +22,25 @@ print_usage() {
 
 RUN=0
 REPORT=0
+# Accept PowerShell-style switches too, so the same ones work on every platform:
+# -InstallAll, -installall and --Install-All all mean --install-all.
+SWITCHES=(--run --report --help)
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == -* ]]; then
+        key="${arg//-/}"
+        for switch in "${SWITCHES[@]}"; do
+            [[ "${key,,}" == "${switch//-/}" ]] && arg="$switch"
+        done
+    fi
+    args+=("$arg")
+done
+set -- "${args[@]}"
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --run|--Run) RUN=1 ;;
-        --report|--Report) REPORT=1 ;;
+        --run) RUN=1 ;;
+        --report) REPORT=1 ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1 (run with --help)" >&2; exit 1 ;;
     esac

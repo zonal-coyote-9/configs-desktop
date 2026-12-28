@@ -136,14 +136,26 @@ def report_updates():
         print(f"  {line.strip()[2:]}")
 
 
+def normalize_switches(parser, argv):
+    """Accept PowerShell-style switches too, so the same ones work on every platform:
+    -InstallAll, -installall and --Install-All all mean --install-all."""
+    known = {o.replace("-", "").lower(): o for o in parser._option_string_actions if o.startswith("--")}
+    result = []
+    for arg in argv:
+        name, equals, value = arg.partition("=")
+        option = known.get(name.replace("-", "").lower()) if name.startswith("-") else None
+        result.append(option + equals + value if option else arg)
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Recurring maintenance: Homebrew formula/cask upgrades, "
                                                  "Mac App Store updates (mas), uv tools and macOS software updates. "
                                                  "Run with no options to show this help.")
-    parser.add_argument("--run", "--Run", action="store_true", help="Run the updates.")
-    parser.add_argument("--report", "--Report", action="store_true",
+    parser.add_argument("--run", action="store_true", help="Run the updates.")
+    parser.add_argument("--report", action="store_true",
                         help="Show how many updates are pending, without installing anything.")
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_switches(parser, sys.argv[1:]))
     if args.run and args.report:
         sys.exit("--run and --report can't be combined - pick one.")
     if args.report:

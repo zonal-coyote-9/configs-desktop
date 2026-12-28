@@ -196,13 +196,75 @@ group-screenshots --report              # where each screenshot would go - moves
 
 ## Run directly from GitHub
 
-To try a script without installing it, these examples execute the latest version from the `main` branch without saving a copy. Run only the command for the script you want. Replace `python3` with `python` on Windows. Review the script before running it.
+To try a command without installing it, use `uvx`, which comes with uv. It needs uv and Git (see [Install](#install)) and works the same on Mac, Linux and Windows. Each line is a complete command; add any other options from the sections above to the end. Read a script before running it.
+
+`uvx` keeps a copy after the first run. Add `--refresh` straight after `uvx` to get the latest version.
+
+### genpass
 
 ```bash
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/generate_password.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --non-interactive
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/generate_username.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --non-interactive --count 5
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/convert_to_jpeg.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' IMG_0001.HEIC
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_downloads.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' ~
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_photos.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' ~/Pictures/Unsorted ~/Pictures/Sorted
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_screenshots.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' ~/Pictures/Screenshots
+# Interactive menu
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" genpass
+# Print one password
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" genpass --non-interactive
+```
+
+### genuser
+
+```bash
+# Interactive menu
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" genuser
+# Print five usernames
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" genuser --non-interactive --count 5
+```
+
+### convert-to-jpeg
+
+```bash
+# Convert a photo
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" convert-to-jpeg IMG_0001.HEIC
+```
+
+### group-downloads
+
+```bash
+# Show where each file would go (moves nothing)
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-downloads ~ --report
+# Sort your Downloads folder
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-downloads ~
+```
+
+### group-photos
+
+```bash
+# Show where each photo would go (moves nothing)
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-photos ~/Pictures/Unsorted ~/Pictures/Sorted --report
+# Sort the photos
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-photos ~/Pictures/Unsorted ~/Pictures/Sorted
+```
+
+### group-screenshots
+
+```bash
+# Show where each screenshot would go (moves nothing)
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-screenshots --report
+# Sort ~/Pictures/Screenshots
+uvx --from "git+https://github.com/zonal-coyote-9/configs-desktop.git#subdirectory=Functions" group-screenshots
+```
+
+### Without uv (Mac and Linux)
+
+These need only Python 3. `convert_to_jpeg.py` isn't listed because it also needs the Pillow packages.
+
+```bash
+# genpass
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/generate_password.py) --non-interactive
+# genuser
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/generate_username.py) --non-interactive
+# group-downloads
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_downloads.py) ~ --report
+# group-photos
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_photos.py) ~/Pictures/Unsorted ~/Pictures/Sorted --report
+# group-screenshots
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Functions/group_screenshots.py) --report
 ```

@@ -823,24 +823,36 @@ STEPS = [
 ]
 
 
+def normalize_switches(parser, argv):
+    """Accept PowerShell-style switches too, so the same ones work on every platform:
+    -InstallAll, -installall and --Install-All all mean --install-all."""
+    known = {o.replace("-", "").lower(): o for o in parser._option_string_actions if o.startswith("--")}
+    result = []
+    for arg in argv:
+        name, equals, value = arg.partition("=")
+        option = known.get(name.replace("-", "").lower()) if name.startswith("-") else None
+        result.append(option + equals + value if option else arg)
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="First-run Mac preference tweaks, plus optional "
                                                  "redirection of Desktop/Documents/Downloads into cloud storage. "
                                                  "Run with no options to show this help.")
-    parser.add_argument("--run", "--Run", action="store_true",
+    parser.add_argument("--run", action="store_true",
                         help="Apply the settings, asking about cloud storage unless --cloudstorage is given.")
     parser.add_argument("--cloudstorage", "--cloud-storage", metavar="NAME", type=parse_cloud_provider,
                         default=argparse.SUPPRESS,
                         help="Move Desktop/Documents/Downloads into this provider's sync folder: "
                              "'Proton Drive', 'iCloud Drive', or 'None' to skip. "
                              "If omitted, you're asked.")
-    parser.add_argument("--report", "--Report", action="store_true",
+    parser.add_argument("--report", action="store_true",
                         help="Compare every setting with what this script would set, without changing "
                              "anything. Folder redirection is only checked when --cloudstorage is given.")
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(0)
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_switches(parser, sys.argv[1:]))
 
     if args.report:
         REPORT_MODE = True

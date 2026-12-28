@@ -298,6 +298,18 @@ def separate(new_admin, demote_user):
 # CLI
 # ---------------------------------------------------------------------------
 
+def normalize_switches(parser, argv):
+    """Accept PowerShell-style switches too, so the same ones work on every platform:
+    -InstallAll, -installall and --Install-All all mean --install-all."""
+    known = {o.replace("-", "").lower(): o for o in parser._option_string_actions if o.startswith("--")}
+    result = []
+    for arg in argv:
+        name, equals, value = arg.partition("=")
+        option = known.get(name.replace("-", "").lower()) if name.startswith("-") else None
+        result.append(option + equals + value if option else arg)
+    return result
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", action="store_true",
@@ -317,7 +329,7 @@ def main():
     if len(sys.argv) == 1:
         parser.print_help()
         return
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_switches(parser, sys.argv[1:]))
 
     if sum([args.run, args.report, args.restore_defaults]) > 1:
         print("--run, --report and --restore-defaults can't be combined - pick one.", file=sys.stderr)

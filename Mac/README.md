@@ -18,9 +18,9 @@ Scripts for setting up, configuring, updating and hardening a Mac. They're numbe
 - Every script is self-contained, so any one can be copied and run on its own.
 - All scripts are safe to re-run: steps that are already done are skipped or re-applied with the same result.
 
-Run a script with `./01.Setup-Mac.py` (they're executable) or `python3 01.Setup-Mac.py`. Running a script with no options shows its help — nothing changes until you pass `--run` (or the script's own options).
+Run a script with `./01.Setup-Mac.py` (they're executable) or `python3 01.Setup-Mac.py`. Running a script with no options shows its help — nothing changes until you pass `-Run` (or the script's own options). Options work with one dash or two and in any capitalization, so `-InstallAll` and `--install-all` are the same.
 
-Every script that changes something also has **`--report`**: it compares this Mac with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing, doesn't ask for your password and doesn't prompt.
+Every script that changes something also has **`-Report`**: it compares this Mac with what the script would do and prints a table of each item's expected and current value, with the differences listed at the end. It changes nothing, doesn't ask for your password and doesn't prompt.
 
 ---
 
@@ -28,25 +28,25 @@ Every script that changes something also has **`--report`**: it compares this Ma
 
 Gets a freshly installed Mac ready:
 
-1. Sets the computer name (see `--machine-name` below).
+1. Sets the computer name (see `-MachineName` below).
 2. Asks which apps you want from a menu per category: Comms, Media, Office Apps, Utilities, Cloud Storage, Dev, Creative, Others, AI, Incident Response, and a Mac-only **CLI Tools** menu (modern replacements like `eza` and `bat` used by the shell aliases). All menus are answered up front, so the long installs run unattended.
 3. Installs the Xcode Command Line Tools (a system dialog appears; click through it).
 4. Installs Homebrew and adds it to your shell's `PATH`.
 5. Installs the apps you picked with Homebrew, or the Mac App Store for App Store apps. `mas` (the App Store command-line tool) is installed automatically if you picked any App Store apps. Any failures are listed at the end.
 
 ```bash
-./01.Setup-Mac.py --run                                      # asks for everything
-./01.Setup-Mac.py --install-all                              # no app menus - install every app
-./01.Setup-Mac.py --machine-name "Tim's MacBook Pro" --install-all   # no prompts except your password
-./01.Setup-Mac.py --report                                   # what's missing - changes nothing
+./01.Setup-Mac.py -Run                                       # asks for everything
+./01.Setup-Mac.py -InstallAll                                # no app menus - install every app
+./01.Setup-Mac.py -MachineName "Tim's MacBook Pro" -InstallAll       # no prompts except your password
+./01.Setup-Mac.py -Report                                    # what's missing - changes nothing
 ```
 
 | Option | What it does |
 |---|---|
-| `--run` | Runs setup, asking for anything not given on the command line. Not needed when `--machine-name` or `--install-all` is given. |
-| `--machine-name NAME` | Sets the computer name, even if the Mac was renamed before. Without it, you're only asked while the Mac still has its factory name (e.g. "Tim's MacBook Pro"). The friendly name is used as typed; the network host name gets a cleaned-up version (`tims-macbook-pro`). |
-| `--install-all` | Skips the app menus and installs every app in every category. |
-| `--report` | Checks the computer name, the Xcode Command Line Tools, Homebrew and **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too). Add `--machine-name` to check a specific name. |
+| `-Run` | Runs setup, asking for anything not given on the command line. Not needed when `-MachineName` or `-InstallAll` is given. |
+| `-MachineName NAME` | Sets the computer name, even if the Mac was renamed before. Without it, you're only asked while the Mac still has its factory name (e.g. "Tim's MacBook Pro"). The friendly name is used as typed; the network host name gets a cleaned-up version (`tims-macbook-pro`). |
+| `-InstallAll` | Skips the app menus and installs every app in every category. |
+| `-Report` | Checks the computer name, the Xcode Command Line Tools, Homebrew and **every app in the catalog** (there are no menus in a report, so apps you'd skip show up as missing too). Add `-MachineName` to check a specific name. |
 
 **Menu keys:** `A` = all apps in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
 
@@ -79,17 +79,17 @@ Applies a set of macOS preferences, then restarts the affected apps (Finder, Doc
 - **Folder redirection (optional):** moves Desktop, Documents and Downloads into a cloud storage folder and leaves shortcuts behind, so they sync.
 
 ```bash
-./02.Configure-Mac.py --run                        # asks whether to redirect folders (Enter = no)
-./02.Configure-Mac.py --cloudstorage 'Proton Drive'   # redirect into Proton Drive without asking
-./02.Configure-Mac.py --cloudstorage None          # skip redirection without asking
-./02.Configure-Mac.py --report                      # which settings would change - changes nothing
+./02.Configure-Mac.py -Run                         # asks whether to redirect folders (Enter = no)
+./02.Configure-Mac.py -CloudStorage 'Proton Drive'    # redirect into Proton Drive without asking
+./02.Configure-Mac.py -CloudStorage None           # skip redirection without asking
+./02.Configure-Mac.py -Report                       # which settings would change - changes nothing
 ```
 
 | Option | What it does |
 |---|---|
-| `--run` | Applies the settings, asking about folder redirection. Not needed when `--cloudstorage` is given. |
-| `--cloudstorage NAME` | `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`proton`, `icloud` work). Also accepted as `--cloud-storage`. |
-| `--report` | Compares every setting, file and Terminal profile with what the script would set. Folder redirection is only compared when you also give `--cloudstorage NAME`. Also counts the `.DS_Store` files the run would delete. |
+| `-Run` | Applies the settings, asking about folder redirection. Not needed when `-CloudStorage` is given. |
+| `-CloudStorage NAME` | `'Proton Drive'`, `'iCloud Drive'`, or `'None'`. Case and spacing don't matter (`proton`, `icloud` work). |
+| `-Report` | Compares every setting, file and Terminal profile with what the script would set. Folder redirection is only compared when you also give `-CloudStorage NAME`. Also counts the `.DS_Store` files the run would delete. |
 
 **About folder redirection:**
 - The provider's app must already be installed, signed in and synced. If its folder isn't found, redirection is skipped with a message rather than moving files into a folder that doesn't sync.
@@ -115,11 +115,11 @@ Updates everything in one go:
 4. macOS itself with `softwareupdate --all --install`.
 
 ```bash
-./04.Update-Mac.py --run
-./04.Update-Mac.py --report    # how many updates are pending - installs nothing
+./04.Update-Mac.py -Run
+./04.Update-Mac.py -Report     # how many updates are pending - installs nothing
 ```
 
-`--report` uses Homebrew's last-downloaded package list (refreshing it would change files), so run `brew update` first if you want an up-to-the-minute count.
+`-Report` uses Homebrew's last-downloaded package list (refreshing it would change files), so run `brew update` first if you want an up-to-the-minute count.
 
 `uv` keeps its tools per account, so if you use a separate admin account, run `uv tool upgrade --all` from your everyday account instead.
 
@@ -132,45 +132,45 @@ Updates everything in one go:
 Applies reversible security settings in independent categories. Each category has three modes:
 
 - **Harden** (default): applies the settings.
-- **`--report`**: changes nothing; prints a table of each setting's expected and actual value, with mismatches listed at the end.
-- **`--restore-defaults`**: puts the selected categories back to macOS's out-of-box settings.
+- **`-Report`**: changes nothing; prints a table of each setting's expected and actual value, with mismatches listed at the end.
+- **`-RestoreDefaults`**: puts the selected categories back to macOS's out-of-box settings.
 
 ```bash
-./05.Secure-Mac.py --all --report        # see what would change - start here
-./05.Secure-Mac.py --all                 # apply every standard category
-./05.Secure-Mac.py --firewall --filevault --gatekeeper
-./05.Secure-Mac.py --ssh --lockscreen --restore-defaults
+./05.Secure-Mac.py -All -Report          # see what would change - start here
+./05.Secure-Mac.py -All                  # apply every standard category
+./05.Secure-Mac.py -Firewall -FileVault -Gatekeeper
+./05.Secure-Mac.py -Ssh -Lockscreen -RestoreDefaults
 ```
 
 | Category | What hardening does |
 |---|---|
-| `--firewall` | Application Firewall, stealth mode and detailed connection logging on. |
-| `--filevault` | Turns on disk encryption. **Save the recovery key it prints.** Restore decrypts the disk (slow; warns first). |
-| `--gatekeeper` | Makes sure Gatekeeper and download quarantine (the "downloaded from the internet" check) are on. |
-| `--sip` | Reports whether System Integrity Protection is on. It can only be changed from Recovery Mode, so this never changes it. |
-| `--ssh` | Turns Remote Login (SSH) off. With `--keep-ssh`, keeps it on but hardened: no root login, key-only sign-in if you have keys set up (add `--keep-password-auth` to keep passwords). |
-| `--sharing` | Turns off File Sharing, Screen Sharing, Printer Sharing and Remote Apple Events. |
-| `--sudo` | Per-terminal sudo sessions, commands run with sudo no longer read your own config files (`HOME` isn't passed through), and every sudo command logged to `/var/log/sudo.log`. |
-| `--lockscreen` | Password required immediately after sleep or screen saver, 10-minute idle lock, automatic login off. The login window asks for your name and password instead of listing accounts, and never shows the password hint. |
-| `--audit` | Checks the built-in audit system is running (report only; doesn't edit its settings). |
-| `--credential-hardening` | Guest account off; passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. Existing passwords keep working until next changed. |
-| `--privacy` | Stops sharing Mac Analytics with Apple and app developers, silences the crash dialog, turns off personalized ads. |
-| `--software-update` | Turns on automatic checking, downloading and installing of updates (doesn't install anything now — use `04.Update-Mac.py`). |
-| `--homebrew` | Turns Homebrew analytics off and refuses downloads that redirect from HTTPS to HTTP, for every account (via `/etc/homebrew/brew.env`). Skipped if Homebrew isn't installed. |
-| `--terminal` | Turns on Secure Keyboard Entry in Terminal, so other apps can't read what you type there. Quit and reopen Terminal to apply. |
-| `--edge` | Microsoft Edge security/privacy policies, including hiding your local IP address from WebRTC (skipped if Edge isn't installed). Fully quit and reopen Edge, then check `edge://policy`. |
+| `-Firewall` | Application Firewall, stealth mode and detailed connection logging on. |
+| `-FileVault` | Turns on disk encryption. **Save the recovery key it prints.** Restore decrypts the disk (slow; warns first). |
+| `-Gatekeeper` | Makes sure Gatekeeper and download quarantine (the "downloaded from the internet" check) are on. |
+| `-Sip` | Reports whether System Integrity Protection is on. It can only be changed from Recovery Mode, so this never changes it. |
+| `-Ssh` | Turns Remote Login (SSH) off. With `-KeepSsh`, keeps it on but hardened: no root login, key-only sign-in if you have keys set up (add `-KeepPasswordAuth` to keep passwords). |
+| `-Sharing` | Turns off File Sharing, Screen Sharing, Printer Sharing and Remote Apple Events. |
+| `-Sudo` | Per-terminal sudo sessions, commands run with sudo no longer read your own config files (`HOME` isn't passed through), and every sudo command logged to `/var/log/sudo.log`. |
+| `-Lockscreen` | Password required immediately after sleep or screen saver, 10-minute idle lock, automatic login off. The login window asks for your name and password instead of listing accounts, and never shows the password hint. |
+| `-Audit` | Checks the built-in audit system is running (report only; doesn't edit its settings). |
+| `-CredentialHardening` | Guest account off; passwords must be 14+ characters with 3 of 4 character types; 15-minute lockout after 10 wrong attempts. Existing passwords keep working until next changed. |
+| `-Privacy` | Stops sharing Mac Analytics with Apple and app developers, silences the crash dialog, turns off personalized ads. |
+| `-SoftwareUpdate` | Turns on automatic checking, downloading and installing of updates (doesn't install anything now — use `04.Update-Mac.py`). |
+| `-Homebrew` | Turns Homebrew analytics off and refuses downloads that redirect from HTTPS to HTTP, for every account (via `/etc/homebrew/brew.env`). Skipped if Homebrew isn't installed. |
+| `-Terminal` | Turns on Secure Keyboard Entry in Terminal, so other apps can't read what you type there. Quit and reopen Terminal to apply. |
+| `-Edge` | Microsoft Edge security/privacy policies, including hiding your local IP address from WebRTC (skipped if Edge isn't installed). Fully quit and reopen Edge, then check `edge://policy`. |
 
-**Opt-in categories** — not included in `--all`; you must name them:
+**Opt-in categories** — not included in `-All`; you must name them:
 
 | Category | What it does |
 |---|---|
-| `--firewall-strict` | The firewall stops automatically allowing signed apps, so macOS asks before any app accepts incoming connections. AirDrop keeps working. Needs `--firewall` on. |
-| `--edge-strict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). SmartScreen warnings can't be clicked through, and Basic sign-in is off, so **homelab devices with a Basic sign-in page stop working**. |
-| `--bonjour` | Stops this Mac advertising itself on the local network. **Other devices can no longer find it as an AirPlay receiver or see printers/folders it shares.** Restart to apply. |
-| `--umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including an admin account from `06.Separate-Admin-Mac.py`, can't read files you create.** Restart to apply. |
-| `--encrypted-dns` | Saves and opens a profile that sends DNS lookups encrypted to Quad9 (`nativehome.net` names still use your network's own DNS server). **You finish the install yourself** in System Settings > General > Device Management (macOS doesn't let scripts install profiles). |
+| `-FirewallStrict` | The firewall stops automatically allowing signed apps, so macOS asks before any app accepts incoming connections. AirDrop keeps working. Needs `-Firewall` on. |
+| `-EdgeStrict` | Stricter Edge policies, including HTTPS-only mode, which **breaks plain-HTTP sites** (e.g. home lab pages). SmartScreen warnings can't be clicked through, and Basic sign-in is off, so **homelab devices with a Basic sign-in page stop working**. |
+| `-Bonjour` | Stops this Mac advertising itself on the local network. **Other devices can no longer find it as an AirPlay receiver or see printers/folders it shares.** Restart to apply. |
+| `-Umask` | New files and folders are readable only by you (`077` instead of `022`). **Other accounts, including an admin account from `06.Separate-Admin-Mac.py`, can't read files you create.** Restart to apply. |
+| `-EncryptedDns` | Saves and opens a profile that sends DNS lookups encrypted to Quad9 (`nativehome.net` names still use your network's own DNS server). **You finish the install yourself** in System Settings > General > Device Management (macOS doesn't let scripts install profiles). |
 
-> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS itself behind System Integrity Protection, so they can't be safely scripted. (`--bonjour` only stops this Mac advertising itself, which is an ordinary setting.)
+> Some categories that exist on Windows/Fedora are deliberately absent: macOS protects camera/mic blocking and Bonjour/mDNS itself behind System Integrity Protection, so they can't be safely scripted. (`-Bonjour` only stops this Mac advertising itself, which is an ordinary setting.)
 
 ---
 
@@ -179,8 +179,8 @@ Applies reversible security settings in independent categories. Each category ha
 Moves your everyday account to a standard (non-admin) account, with a separate account for admin tasks. Run it **last**, after the other scripts, from your everyday account:
 
 ```bash
-./06.Separate-Admin-Mac.py --report                    # see where you stand - changes nothing
-./06.Separate-Admin-Mac.py --new-admin localadmin      # create localadmin, then demote you
+./06.Separate-Admin-Mac.py -Report                     # see where you stand - changes nothing
+./06.Separate-Admin-Mac.py -NewAdmin localadmin        # create localadmin, then demote you
 ```
 
 1. Shows the plan and asks you to type `YES`.
@@ -190,11 +190,11 @@ Moves your everyday account to a standard (non-admin) account, with a separate a
 
 | Option | What it does |
 |---|---|
-| `--run` | Does the steps above, asking for the admin account's name. Not needed when `--new-admin` is given. |
-| `--new-admin NAME` | Short name of the admin account to create or reuse. |
-| `--demote-user NAME` | The account to demote. Default: you. |
-| `--report` | Shows whether you're an admin and whether a separate admin account exists. Doesn't need admin rights, so it works after you're demoted. |
-| `--restore-defaults` | Makes `--demote-user` an admin again. Run it from the admin account (`su localadmin` in Terminal): `./06.Separate-Admin-Mac.py --restore-defaults --demote-user YOURNAME`. |
+| `-Run` | Does the steps above, asking for the admin account's name. Not needed when `-NewAdmin` is given. |
+| `-NewAdmin NAME` | Short name of the admin account to create or reuse. |
+| `-DemoteUser NAME` | The account to demote. Default: you. |
+| `-Report` | Shows whether you're an admin and whether a separate admin account exists. Doesn't need admin rights, so it works after you're demoted. |
+| `-RestoreDefaults` | Makes `-DemoteUser` an admin again. Run it from the admin account (`su localadmin` in Terminal): `./06.Separate-Admin-Mac.py -RestoreDefaults -DemoteUser YOURNAME`. |
 
 The admin account is never deleted automatically — remove it in System Settings › Users & Groups if you no longer need it.
 
@@ -211,7 +211,7 @@ The admin account is never deleted automatically — remove it in System Setting
 Prints hardware, software, storage, power and display details using `system_profiler`.
 
 ```bash
-./MacSystemInfo.py --run
+./MacSystemInfo.py -Run
 ```
 
 ---
@@ -231,21 +231,58 @@ Shell configuration installed by `02.Configure-Mac.py` — not run directly:
 
 ## Run directly from GitHub
 
-These commands run the latest version from the `main` branch. Run only the command for the script you want. Review a script before running it; these scripts can change system settings and install software.
+Each line is a complete command: copy one and paste it into Terminal. It always runs the latest version from the `main` branch. These scripts can change system settings and install software, so read a script before running it, and start with its `-Report` line where there is one. Add any other options from the sections above to the end.
+
+### 01.Setup-Mac.py
 
 ```bash
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/01.Setup-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --run
+# Show what would change (changes nothing)
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/01.Setup-Mac.py) -Report
+# Run setup
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/01.Setup-Mac.py) -Run
 ```
 
-`02.Configure-Mac.py` also installs files from the repository's `Terminal/` folder, so clone the repository to keep those companion files available:
+### 02.Configure-Mac.py
+
+This one needs the files in `Terminal/`, so it downloads the whole repository to a temporary folder.
 
 ```bash
-repo="$(mktemp -d)" && git clone --depth 1 https://github.com/zonal-coyote-9/configs-desktop.git "$repo" && python3 "$repo/Mac/02.Configure-Mac.py" --run
+# Show what would change (changes nothing)
+d=$(mktemp -d) && curl -fsSL https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.tar.gz | tar xz -C "$d" && python3 "$d/configs-desktop-main/Mac/02.Configure-Mac.py" -Report
+# Apply the settings
+d=$(mktemp -d) && curl -fsSL https://github.com/zonal-coyote-9/configs-desktop/archive/refs/heads/main.tar.gz | tar xz -C "$d" && python3 "$d/configs-desktop-main/Mac/02.Configure-Mac.py" -Run
 ```
 
+### 04.Update-Mac.py
+
 ```bash
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/04.Update-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --run
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/05.Secure-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --all --report
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --report
-python3 -c 'import urllib.request; u="https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/MacSystemInfo.py"; exec(compile(urllib.request.urlopen(u).read(), u, "exec"))' --run
+# Show pending updates (installs nothing)
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/04.Update-Mac.py) -Report
+# Install updates - may restart the Mac
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/04.Update-Mac.py) -Run
+```
+
+### 05.Secure-Mac.py
+
+```bash
+# Show what would change (changes nothing)
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/05.Secure-Mac.py) -All -Report
+# Apply every standard category
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/05.Secure-Mac.py) -All
+```
+
+### 06.Separate-Admin-Mac.py
+
+```bash
+# Show where you stand (changes nothing)
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py) -Report
+# Create the admin account, then demote yours
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/06.Separate-Admin-Mac.py) -Run
+```
+
+### MacSystemInfo.py
+
+```bash
+# Print system information
+python3 <(curl -fsSL https://raw.githubusercontent.com/zonal-coyote-9/configs-desktop/main/Mac/MacSystemInfo.py) -Run
 ```
