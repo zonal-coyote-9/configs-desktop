@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Script Name: 07.Setup-CyberTools-Fedora.sh
-# Description: Installs cyber security tools (incident response and OSINT) on Fedora
+# Description: Installs cyber security tools (incident response, OSINT and security testing) on Fedora
 # Usage: ./07.Setup-CyberTools-Fedora.sh --run | --install-all | --report
 #        (run as your normal user - it sudos internally; no options shows help)
 # Notes: Safe to re-run. Picking a downloaded tool again updates it.
@@ -12,9 +12,10 @@ log() { echo "[$1] $2"; }
 
 print_usage() {
     echo "Usage: ./07.Setup-CyberTools-Fedora.sh --run | --install-all | --report"
-    echo "  Installs tools picked from a menu per category: Incident Response and OSINT."
+    echo "  Installs tools picked from a menu per category: Incident Response, OSINT,"
+    echo "  Security Testing and Desktop Bookmarks."
     echo "  --run          Choose tools from the menus and install them."
-    echo "  --install-all  Skip the menus and install every tool in both categories."
+    echo "  --install-all  Skip the menus and install every tool in every category."
     echo "  --report       Show which tools are installed (every tool in the catalog), without"
     echo "                 changing anything or asking for sudo."
     echo "  -h, --help     Show this help. Running with no options also shows it."
@@ -64,6 +65,7 @@ done
 #   uv      - Python command-line tool installed with uv, from PyPI unless the id is
 #             "name@git+URL". Anything after the name is passed on as extra options.
 #   github  - standalone program from a GitHub release (see github_tool_info)
+#   links   - a folder of website shortcuts on the Desktop (see BOOKMARKS)
 #   maltego / zimmerman / networkminer - downloaded from their makers' sites
 cat_ir=(
     "Velociraptor (evidence collection and hunting)|github|Velocidex/velociraptor"
@@ -81,6 +83,20 @@ cat_ir=(
     "Sysinternals for Linux (all available)|msrepo|procdump procmon sysmonforlinux"
     "Eric Zimmerman's tools (command-line ones)|zimmerman|ericzimmermanstools.com"
     "NetworkMiner (network forensics)|networkminer|netresec.com"
+    # Plaso breaks, or silently finds nothing, with library versions newer than itself, so
+    # this holds everything at its 2026-10-27 release. Move the date when a newer one is out.
+    "Plaso (timelines from many evidence sources)|uv|plaso --python 3.12 --exclude-newer 2026-10-28"
+    "Hayabusa (hunt through Windows event logs)|github|Yamato-Security/hayabusa"
+    "Chainsaw (search Windows event logs and other artefacts)|github|WithSecureLabs/chainsaw"
+    "Foremost (recover files from disk images - counterpart to bulk_extractor)|dnf|foremost"
+    "TestDisk and PhotoRec (recover partitions and files)|dnf|testdisk"
+    "dc3dd (forensic disk imaging)|dnf|dc3dd"
+    "Ghidra (in-depth reverse engineering)|flatpak|org.ghidra_sre.Ghidra"
+    "Suricata (check network traffic against intrusion rules)|dnf|suricata"
+    "MVT (check phones for spyware)|uv|mvt"
+    "DB Browser for SQLite (browser and phone databases)|dnf|sqlitebrowser"
+    "CyberChef (decode and untangle data)|github|gchq/CyberChef"
+    "Lynis (audit this machine's security settings)|dnf|lynis"
 )
 cat_osint=(
     "Maltego (link analysis)|maltego|maltego"
@@ -99,9 +115,102 @@ cat_osint=(
     "Instaloader (Instagram posts and metadata)|uv|instaloader"
     "Tor Browser|flatpak|org.torproject.torbrowser-launcher"
     "Google Earth Pro (geolocation)|flatpak|com.google.EarthPro"
+    "httpx (check which web servers are live)|github|projectdiscovery/httpx"
+    "gallery-dl (download images from many sites)|uv|gallery-dl"
 )
-category_names=("Incident Response" "OSINT")
-category_arrays=(cat_ir cat_osint)
+cat_testing=(
+    "Burp Suite Community (intercept and test web traffic)|flatpak|net.portswigger.BurpSuite-Community"
+    "ZAP (web app scanner)|flatpak|org.zaproxy.ZAP"
+    "Nuclei (scan for known vulnerabilities)|dnf|nuclei"
+    "sqlmap (SQL injection)|uv|sqlmap"
+    "ffuf (find hidden web pages)|dnf|ffuf"
+    "testssl.sh (check TLS settings)|dnf|testssl"
+    "Hashcat (password recovery)|dnf|hashcat"
+    "John the Ripper (password recovery)|dnf|john"
+    "Trivy (scan containers and code for vulnerabilities)|dnf|trivy"
+)
+cat_bookmarks=(
+    "VirusTotal, abuse.ch and other lookups|links|Threat Intelligence"
+    "Online sandboxes and scanners|links|Malware and Phishing Analysis"
+    "MITRE ATT&CK, LOLBAS, Sigma rules|links|Attack Techniques and Detection"
+    "CVE lookups and known exploited flaws|links|Vulnerabilities"
+    "Playbooks, guides and ransomware help|links|Incident Response"
+    "People, domains and geolocation|links|OSINT"
+    "Hands-on labs and practice cases|links|Training"
+    "Security news and incident write-ups|links|News"
+)
+
+# Website shortcuts, one folder per group: "Group|Name|URL". The same list is in all three
+# scripts.
+BOOKMARKS=(
+    "Threat Intelligence|VirusTotal|https://www.virustotal.com/"
+    "Threat Intelligence|AbuseIPDB|https://www.abuseipdb.com/"
+    "Threat Intelligence|AlienVault OTX|https://otx.alienvault.com/"
+    "Threat Intelligence|MalwareBazaar|https://bazaar.abuse.ch/"
+    "Threat Intelligence|ThreatFox|https://threatfox.abuse.ch/"
+    "Threat Intelligence|URLhaus|https://urlhaus.abuse.ch/"
+    "Threat Intelligence|GreyNoise|https://viz.greynoise.io/"
+    "Threat Intelligence|Cisco Talos|https://talosintelligence.com/"
+    "Threat Intelligence|Hunt.io|https://hunt.io/"
+    "Threat Intelligence|Validin|https://www.validin.com/"
+    "Threat Intelligence|ThreatHunt.app|https://threathunt.app/"
+    "Malware and Phishing Analysis|ANY.RUN|https://app.any.run/"
+    "Malware and Phishing Analysis|Hybrid Analysis|https://hybrid-analysis.com/"
+    "Malware and Phishing Analysis|Joe Sandbox|https://www.joesandbox.com/"
+    "Malware and Phishing Analysis|Triage|https://tria.ge/"
+    "Malware and Phishing Analysis|urlscan.io|https://urlscan.io/"
+    "Malware and Phishing Analysis|PhishTank|https://phishtank.org/"
+    "Malware and Phishing Analysis|CyberChef|https://gchq.github.io/CyberChef/"
+    "Malware and Phishing Analysis|Unprotect Project|https://unprotect.it/"
+    "Attack Techniques and Detection|MITRE ATT&CK|https://attack.mitre.org/"
+    "Attack Techniques and Detection|MITRE D3FEND|https://d3fend.mitre.org/"
+    "Attack Techniques and Detection|LOLBAS|https://lolbas-project.github.io/"
+    "Attack Techniques and Detection|GTFOBins|https://gtfobins.org/"
+    "Attack Techniques and Detection|LOLDrivers|https://www.loldrivers.io/"
+    "Attack Techniques and Detection|Sigma rules|https://github.com/SigmaHQ/sigma"
+    "Attack Techniques and Detection|Detection.FYI|https://detection.fyi/"
+    "Attack Techniques and Detection|KQL Search|https://www.kqlsearch.com/"
+    "Vulnerabilities|CISA Known Exploited Vulnerabilities|https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    "Vulnerabilities|NVD|https://nvd.nist.gov/"
+    "Vulnerabilities|CVE.org|https://www.cve.org/"
+    "Vulnerabilities|EPSS|https://www.first.org/epss/"
+    "Vulnerabilities|Exploit Database|https://www.exploit-db.com/"
+    "Incident Response|NIST Incident Response|https://csrc.nist.gov/projects/incident-response"
+    "Incident Response|NIST Cybersecurity Framework|https://www.nist.gov/cyberframework"
+    "Incident Response|CISA StopRansomware|https://www.cisa.gov/stopransomware"
+    "Incident Response|No More Ransom|https://www.nomoreransom.org/"
+    "Incident Response|ID Ransomware|https://id-ransomware.malwarehunterteam.com/"
+    "Incident Response|SANS DFIR posters and cheat sheets|https://www.sans.org/posters/"
+    "Incident Response|Awesome Incident Response|https://github.com/meirwah/awesome-incident-response"
+    "Incident Response|BlueTeam-Tools|https://github.com/A-poc/BlueTeam-Tools"
+    "OSINT|OSINT Framework|https://osintframework.com/"
+    "OSINT|Bellingcat Toolkit|https://bellingcat.gitbook.io/toolkit"
+    "OSINT|IntelTechniques|https://inteltechniques.com/tools/"
+    "OSINT|Have I Been Pwned|https://haveibeenpwned.com/"
+    "OSINT|Shodan|https://www.shodan.io/"
+    "OSINT|Censys|https://search.censys.io/"
+    "OSINT|crt.sh certificate search|https://crt.sh/"
+    "OSINT|DNSDumpster|https://dnsdumpster.com/"
+    "OSINT|Wayback Machine|https://web.archive.org/"
+    "OSINT|SunCalc|https://www.suncalc.org/"
+    "Training|TryHackMe|https://tryhackme.com/"
+    "Training|Hack The Box|https://www.hackthebox.com/"
+    "Training|CyberDefenders|https://cyberdefenders.org/"
+    "Training|LetsDefend|https://letsdefend.io/"
+    "Training|KC7|https://kc7cyber.com/"
+    "Training|Malware Traffic Analysis|https://www.malware-traffic-analysis.net/"
+    "News|The DFIR Report|https://thedfirreport.com/"
+    "News|BleepingComputer|https://www.bleepingcomputer.com/"
+    "News|Krebs on Security|https://krebsonsecurity.com/"
+    "News|SANS Internet Storm Center|https://isc.sans.edu/"
+    "News|CISA Advisories|https://www.cisa.gov/news-events/cybersecurity-advisories"
+    "News|The Hacker News|https://thehackernews.com/"
+)
+# The Desktop folder's name depends on the system language.
+BOOKMARKS_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")/Cyber Bookmarks"
+
+category_names=("Incident Response" "OSINT" "Security Testing" "Desktop Bookmarks")
+category_arrays=(cat_ir cat_osint cat_testing cat_bookmarks)
 
 # Tools that aren't in a repo: downloaded to TOOLS_DIR, with commands in BIN_DIR.
 TOOLS_DIR="$HOME/.local/share/cyber-tools"
@@ -116,6 +225,21 @@ github_tool_info() {
         mandiant/capa) [[ $arm -eq 1 ]] && echo 'capa -linux-arm64\.zip$' || echo 'capa -v[0-9.]+-linux\.zip$' ;;
         sensepost/gowitness) [[ $arm -eq 1 ]] && echo 'gowitness -linux-arm64$' || echo 'gowitness -linux-amd64$' ;;
         owasp-amass/amass) [[ $arm -eq 1 ]] && echo 'amass _linux_arm64\.tar\.gz$' || echo 'amass _linux_amd64\.tar\.gz$' ;;
+        projectdiscovery/httpx) [[ $arm -eq 1 ]] && echo 'httpx _linux_arm64\.zip$' || echo 'httpx _linux_amd64\.zip$' ;;
+        # The musl build runs whatever Fedora's glibc version is.
+        Yamato-Security/hayabusa) [[ $arm -eq 1 ]] && echo 'hayabusa -lin-aarch64-musl\.zip$' || echo 'hayabusa -lin-x64-musl\.zip$' ;;
+        WithSecureLabs/chainsaw) echo 'chainsaw _all_platforms\+rules\.zip$' ;;
+        gchq/CyberChef) echo 'cyberchef ^CyberChef_.*\.zip$' ;;
+    esac
+}
+
+# Some tools need the files released with them, so the whole download is kept. Prints the
+# name of the program inside it, or nothing for tools that are a single program.
+github_folder_program() {
+    case "$1" in
+        Yamato-Security/hayabusa) echo 'hayabusa-*-lin-*' ;;
+        WithSecureLabs/chainsaw) echo "chainsaw_$(uname -m)-unknown-linux-gnu" ;;
+        gchq/CyberChef) echo 'CyberChef_*.html' ;;   # a web page that runs offline
     esac
 }
 #endregion
@@ -154,6 +278,7 @@ if [[ $REPORT -eq 1 ]]; then
                 msrepo) read -ra pkgs <<< "$id"; rpm -q "${pkgs[@]}" >/dev/null 2>&1 ;;
                 uv) grep -q "^${id%%[@ ]*} " <<< "$uv_tools" ;;
                 github) read -r tool_command _ <<< "$(github_tool_info "$id")"; [[ -x "$BIN_DIR/$tool_command" ]] ;;
+                links) [[ -d "$BOOKMARKS_DIR/$id" ]] ;;
                 maltego) rpm -q maltego >/dev/null 2>&1 ;;
                 zimmerman) [[ -d "$TOOLS_DIR/zimmerman" ]] ;;
                 networkminer) [[ -f "$TOOLS_DIR/NetworkMiner/NetworkMiner.exe" ]] ;;
@@ -249,6 +374,7 @@ selected_dnf=()
 selected_msrepo=()
 selected_uv=()
 selected_github=()
+selected_links=()
 want_osquery=0
 want_maltego=0
 want_zimmerman=0
@@ -261,6 +387,7 @@ for entry in "${selected_apps[@]}"; do
         msrepo) read -ra pkgs <<< "$id"; selected_msrepo+=("${pkgs[@]}") ;;
         uv) selected_uv+=("$id") ;;
         github) selected_github+=("$id") ;;
+        links) selected_links+=("$id") ;;
         osquery) want_osquery=1 ;;
         maltego) want_maltego=1 ;;
         zimmerman) want_zimmerman=1 ;;
@@ -286,18 +413,52 @@ SUDO_KEEPALIVE_PID=$!
 trap '[[ -n "${SUDO_KEEPALIVE_PID:-}" ]] && kill "$SUDO_KEEPALIVE_PID" 2>/dev/null' EXIT
 #endregion
 
+#region Desktop bookmarks
+# Saved as small web pages that go straight to the site, because GNOME opens Linux's own
+# link files as text. Only adds or refreshes the ones listed here; anything else stays.
+for group in "${selected_links[@]}"; do
+    mkdir -p "$BOOKMARKS_DIR/$group"
+    for entry in "${BOOKMARKS[@]}"; do
+        IFS='|' read -r link_group name url <<< "$entry"
+        [[ "$link_group" == "$group" ]] || continue
+        printf '<!doctype html><meta charset="utf-8"><title>%s</title><meta http-equiv="refresh" content="0; url=%s"><a href="%s">%s</a>\n' \
+            "$name" "$url" "$url" "$name" > "$BOOKMARKS_DIR/$group/$name.html"
+    done
+    log "Bookmarks" "$group saved to $BOOKMARKS_DIR"
+done
+#endregion
+
 #region Flathub and Fedora packages
 if [[ ${#selected_flatpaks[@]} -gt 0 ]]; then
     command -v flatpak >/dev/null 2>&1 || sudo dnf install -y flatpak
     flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
     flatpak install -y --noninteractive flathub "${selected_flatpaks[@]}"
 fi
-[[ ${#selected_dnf[@]} -gt 0 ]] && sudo dnf install -y "${selected_dnf[@]}"
+[[ ${#selected_dnf[@]} -gt 0 ]] && sudo dnf install -y --skip-unavailable "${selected_dnf[@]}"
 #endregion
 
 #region Tools from outside Fedora's repos (only if selected)
 # A failure here is reported and the rest of setup carries on.
+
+# Unpacks a whole release into TOOLS_DIR, replacing the previous version (old rules left
+# behind would still be used), and adds a command that runs it.
+install_tool_folder() {   # ZIP COMMAND PROGRAM
+    local zip="$1" cmd="$2" dir="$TOOLS_DIR/$2" program opener=""
+    rm -rf "$dir.new"
+    mkdir -p "$dir.new" "$BIN_DIR" && unzip -qo "$zip" -d "$dir.new" || return 1
+    program=$(find "$dir.new" -type f -name "$3" | head -1)
+    [[ -n "$program" ]] || { echo "The $cmd program isn't in its download" >&2; return 1; }
+    chmod +x "$program"
+    rm -rf "$dir"
+    mv "$dir.new" "$dir" || return 1
+    [[ "$program" == *.html ]] && opener="xdg-open "
+    printf '#!/bin/sh\nexec %s"%s" "$@"\n' "$opener" "$dir/${program#"$dir.new/"}" > "$BIN_DIR/$cmd"
+    chmod +x "$BIN_DIR/$cmd"
+}
+
 install_github_tool() {
+    local folder_program
+    folder_program=$(github_folder_program "$1")
     local repo="$1" cmd pattern json info name url digest tag tmp
     read -r cmd pattern <<< "$(github_tool_info "$repo")"
     json=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest") || return 1
@@ -315,13 +476,17 @@ for a in release["assets"]:
     # GitHub publishes a SHA-256 for each file; refuse anything that doesn't match it.
     if curl -fsSL -o "$tmp/$name" "$url" &&
         [[ "$digest" == "sha256:$(sha256sum "$tmp/$name" | cut -d' ' -f1)" ]] &&
-        case "$name" in
-            *.zip) unzip -qo "$tmp/$name" "$cmd" -d "$tmp" ;;
-            *.tar.gz) tar xzf "$tmp/$name" -C "$tmp" --strip-components=1 ;;
-            *.gz) gunzip -c "$tmp/$name" > "$tmp/$cmd" ;;
-            *) mv "$tmp/$name" "$tmp/$cmd" ;;
-        esac &&
-        mkdir -p "$BIN_DIR" && install -m 755 "$tmp/$cmd" "$BIN_DIR/$cmd"; then
+        if [[ -n "$folder_program" ]]; then
+            install_tool_folder "$tmp/$name" "$cmd" "$folder_program"
+        else
+            case "$name" in
+                *.zip) unzip -qo "$tmp/$name" "$cmd" -d "$tmp" ;;
+                *.tar.gz) tar xzf "$tmp/$name" -C "$tmp" --strip-components=1 ;;
+                *.gz) gunzip -c "$tmp/$name" > "$tmp/$cmd" ;;
+                *) mv "$tmp/$name" "$tmp/$cmd" ;;
+            esac &&
+            mkdir -p "$BIN_DIR" && install -m 755 "$tmp/$cmd" "$BIN_DIR/$cmd"
+        fi; then
         rm -rf "$tmp"
         log "$cmd" "$tag installed to $BIN_DIR"
     else

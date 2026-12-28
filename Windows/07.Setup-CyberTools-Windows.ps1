@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Installs cyber security tools picked from a menu per category: Incident Response and OSINT.
+    Installs cyber security tools picked from a menu per category: Incident Response,
+    OSINT, Security Testing and Desktop Bookmarks.
 
 .DESCRIPTION
     Most tools come from winget. The rest are Python tools installed with uv, or downloads from
@@ -12,7 +13,7 @@
     Choose tools from the menus and install them.
 
 .PARAMETER InstallAll
-    Skip the menus and install every tool in both categories.
+    Skip the menus and install every tool in every category.
 
 .PARAMETER Report
     Show which tools are installed (every tool in the catalog), without changing anything.
@@ -46,6 +47,7 @@ if (-not ($Run -or $InstallAll -or $Report)) {
 #   uv           - Python command-line tool installed with uv, from PyPI unless the Id is
 #                  "name@git+URL". Anything after the name is passed on as extra options.
 #   github       - standalone program from a GitHub release (see $githubTools)
+#   links        - a folder of website shortcuts on the Desktop (see $bookmarks)
 #   zimmerman / networkminer - downloaded from their makers' sites
 $categories = @(
     [pscustomobject]@{
@@ -66,6 +68,20 @@ $categories = @(
             [pscustomobject]@{ Name = 'Sysinternals Suite (all tools)'; Id = 'Microsoft.Sysinternals.Suite' }
             [pscustomobject]@{ Name = "Eric Zimmerman's tools (all tools)"; Id = 'ericzimmermanstools.com'; Kind = 'zimmerman' }
             [pscustomobject]@{ Name = 'NetworkMiner (network forensics)'; Id = 'netresec.com'; Kind = 'networkminer' }
+            # Plaso breaks, or silently finds nothing, with library versions newer than itself, so
+            # this holds everything at its 2026-10-27 release. Move the date when a newer one is out.
+            [pscustomobject]@{ Name = 'Plaso (timelines from many evidence sources)'; Id = 'plaso --python 3.12 --exclude-newer 2026-10-28'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'Hayabusa (hunt through Windows event logs)'; Id = 'Yamato-Security/hayabusa'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'Chainsaw (search Windows event logs and other artefacts)'; Id = 'WithSecureLabs/chainsaw'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'bulk_extractor (pull emails, URLs and more from disk images)'; Id = 'simsong/bulk_extractor'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'TestDisk and PhotoRec (recover partitions and files)'; Id = 'CGSecurity.TestDisk'; Exact = $true }
+            [pscustomobject]@{ Name = 'Ghidra (in-depth reverse engineering)'; Id = 'NationalSecurityAgency/ghidra'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'Suricata (check network traffic against intrusion rules)'; Id = 'OISF.Suricata'; Exact = $true }
+            [pscustomobject]@{ Name = 'MVT (check phones for spyware)'; Id = 'mvt'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'DB Browser for SQLite (browser and phone databases)'; Id = 'DBBrowserForSQLite.DBBrowserForSQLite'; Exact = $true }
+            [pscustomobject]@{ Name = 'CyberChef (decode and untangle data)'; Id = 'gchq/CyberChef'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'dnSpyEx (take apart .NET programs)'; Id = 'dnSpyEx.dnSpy'; Exact = $true }
+            [pscustomobject]@{ Name = 'System Informer (inspect running processes)'; Id = 'WinsiderSS.SystemInformer'; Exact = $true }
         )
     },
     [pscustomobject]@{
@@ -87,19 +103,140 @@ $categories = @(
             [pscustomobject]@{ Name = 'Instaloader (Instagram posts and metadata)'; Id = 'instaloader'; Kind = 'uv' }
             [pscustomobject]@{ Name = 'Tor Browser'; Id = 'TorProject.TorBrowser'; Exact = $true }
             [pscustomobject]@{ Name = 'Google Earth Pro (geolocation)'; Id = 'Google.EarthPro' }
+            [pscustomobject]@{ Name = 'httpx (check which web servers are live)'; Id = 'projectdiscovery/httpx'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'gallery-dl (download images from many sites)'; Id = 'mikf.gallery-dl'; Exact = $true }
+        )
+    },
+    [pscustomobject]@{
+        Name = 'Security Testing'
+        Apps = @(
+            [pscustomobject]@{ Name = 'Burp Suite Community (intercept and test web traffic)'; Id = 'PortSwigger.BurpSuite.Community'; Exact = $true }
+            [pscustomobject]@{ Name = 'ZAP (web app scanner)'; Id = 'ZAP.ZAP'; Exact = $true }
+            [pscustomobject]@{ Name = 'Nuclei (scan for known vulnerabilities)'; Id = 'projectdiscovery/nuclei'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'sqlmap (SQL injection)'; Id = 'sqlmap'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'ffuf (find hidden web pages)'; Id = 'ffuf.ffuf'; Exact = $true }
+            [pscustomobject]@{ Name = 'SSLyze (check TLS settings - counterpart to testssl.sh)'; Id = 'sslyze'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'Hashcat (password recovery)'; Id = 'hashcat/hashcat'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'Trivy (scan containers and code for vulnerabilities)'; Id = 'AquaSecurity.Trivy'; Exact = $true }
+        )
+    },
+    [pscustomobject]@{
+        Name = 'Desktop Bookmarks'
+        Apps = @(
+            [pscustomobject]@{ Name = 'VirusTotal, abuse.ch and other lookups'; Id = 'Threat Intelligence'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'Online sandboxes and scanners'; Id = 'Malware and Phishing Analysis'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'MITRE ATT&CK, LOLBAS, Sigma rules'; Id = 'Attack Techniques and Detection'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'CVE lookups and known exploited flaws'; Id = 'Vulnerabilities'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'Playbooks, guides and ransomware help'; Id = 'Incident Response'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'People, domains and geolocation'; Id = 'OSINT'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'Hands-on labs and practice cases'; Id = 'Training'; Kind = 'links' }
+            [pscustomobject]@{ Name = 'Security news and incident write-ups'; Id = 'News'; Kind = 'links' }
         )
     }
 )
+
+# Website shortcuts, one folder per group. The same list is in all three scripts.
+$bookmarks = @{
+    'Threat Intelligence' = [ordered]@{
+        'VirusTotal' = 'https://www.virustotal.com/'
+        'AbuseIPDB' = 'https://www.abuseipdb.com/'
+        'AlienVault OTX' = 'https://otx.alienvault.com/'
+        'MalwareBazaar' = 'https://bazaar.abuse.ch/'
+        'ThreatFox' = 'https://threatfox.abuse.ch/'
+        'URLhaus' = 'https://urlhaus.abuse.ch/'
+        'GreyNoise' = 'https://viz.greynoise.io/'
+        'Cisco Talos' = 'https://talosintelligence.com/'
+        'Hunt.io' = 'https://hunt.io/'
+        'Validin' = 'https://www.validin.com/'
+        'ThreatHunt.app' = 'https://threathunt.app/'
+    }
+    'Malware and Phishing Analysis' = [ordered]@{
+        'ANY.RUN' = 'https://app.any.run/'
+        'Hybrid Analysis' = 'https://hybrid-analysis.com/'
+        'Joe Sandbox' = 'https://www.joesandbox.com/'
+        'Triage' = 'https://tria.ge/'
+        'urlscan.io' = 'https://urlscan.io/'
+        'PhishTank' = 'https://phishtank.org/'
+        'CyberChef' = 'https://gchq.github.io/CyberChef/'
+        'Unprotect Project' = 'https://unprotect.it/'
+    }
+    'Attack Techniques and Detection' = [ordered]@{
+        'MITRE ATT&CK' = 'https://attack.mitre.org/'
+        'MITRE D3FEND' = 'https://d3fend.mitre.org/'
+        'LOLBAS' = 'https://lolbas-project.github.io/'
+        'GTFOBins' = 'https://gtfobins.org/'
+        'LOLDrivers' = 'https://www.loldrivers.io/'
+        'Sigma rules' = 'https://github.com/SigmaHQ/sigma'
+        'Detection.FYI' = 'https://detection.fyi/'
+        'KQL Search' = 'https://www.kqlsearch.com/'
+    }
+    'Vulnerabilities' = [ordered]@{
+        'CISA Known Exploited Vulnerabilities' = 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog'
+        'NVD' = 'https://nvd.nist.gov/'
+        'CVE.org' = 'https://www.cve.org/'
+        'EPSS' = 'https://www.first.org/epss/'
+        'Exploit Database' = 'https://www.exploit-db.com/'
+    }
+    'Incident Response' = [ordered]@{
+        'NIST Incident Response' = 'https://csrc.nist.gov/projects/incident-response'
+        'NIST Cybersecurity Framework' = 'https://www.nist.gov/cyberframework'
+        'CISA StopRansomware' = 'https://www.cisa.gov/stopransomware'
+        'No More Ransom' = 'https://www.nomoreransom.org/'
+        'ID Ransomware' = 'https://id-ransomware.malwarehunterteam.com/'
+        'SANS DFIR posters and cheat sheets' = 'https://www.sans.org/posters/'
+        'Awesome Incident Response' = 'https://github.com/meirwah/awesome-incident-response'
+        'BlueTeam-Tools' = 'https://github.com/A-poc/BlueTeam-Tools'
+    }
+    'OSINT' = [ordered]@{
+        'OSINT Framework' = 'https://osintframework.com/'
+        'Bellingcat Toolkit' = 'https://bellingcat.gitbook.io/toolkit'
+        'IntelTechniques' = 'https://inteltechniques.com/tools/'
+        'Have I Been Pwned' = 'https://haveibeenpwned.com/'
+        'Shodan' = 'https://www.shodan.io/'
+        'Censys' = 'https://search.censys.io/'
+        'crt.sh certificate search' = 'https://crt.sh/'
+        'DNSDumpster' = 'https://dnsdumpster.com/'
+        'Wayback Machine' = 'https://web.archive.org/'
+        'SunCalc' = 'https://www.suncalc.org/'
+    }
+    'Training' = [ordered]@{
+        'TryHackMe' = 'https://tryhackme.com/'
+        'Hack The Box' = 'https://www.hackthebox.com/'
+        'CyberDefenders' = 'https://cyberdefenders.org/'
+        'LetsDefend' = 'https://letsdefend.io/'
+        'KC7' = 'https://kc7cyber.com/'
+        'Malware Traffic Analysis' = 'https://www.malware-traffic-analysis.net/'
+    }
+    'News' = [ordered]@{
+        'The DFIR Report' = 'https://thedfirreport.com/'
+        'BleepingComputer' = 'https://www.bleepingcomputer.com/'
+        'Krebs on Security' = 'https://krebsonsecurity.com/'
+        'SANS Internet Storm Center' = 'https://isc.sans.edu/'
+        'CISA Advisories' = 'https://www.cisa.gov/news-events/cybersecurity-advisories'
+        'The Hacker News' = 'https://thehackernews.com/'
+    }
+}
+$bookmarksDir = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Cyber Bookmarks'
 
 # Tools that aren't in winget are downloaded here.
 $toolsDir = Join-Path "$env:LOCALAPPDATA" 'Programs\cyber-tools'
 
 # GitHub repo -> program name and release file. The x64 builds also run on ARM PCs.
+# Folder: the tool needs the files released with it, so the whole download is kept in a
+# folder of that name. Program is then the program's name inside the download.
 $githubTools = @{
     'mandiant/capa'              = @{ Exe = 'capa.exe'; File = '*-windows.zip' }
     'owasp-amass/amass'          = @{ Exe = 'amass.exe'; File = '*_windows_amd64.tar.gz' }
     'projectdiscovery/subfinder' = @{ Exe = 'subfinder.exe'; File = '*_windows_amd64.zip' }
     'sensepost/gowitness'        = @{ Exe = 'gowitness.exe'; File = '*-windows-amd64.exe' }
+    'projectdiscovery/httpx'     = @{ Exe = 'httpx.exe'; File = '*_windows_amd64.zip' }
+    'projectdiscovery/nuclei'    = @{ Exe = 'nuclei.exe'; File = '*_windows_amd64.zip' }
+    'simsong/bulk_extractor'     = @{ Exe = 'bulk_extractor.exe'; File = 'bulk_extractor64.exe' }
+    'Yamato-Security/hayabusa'   = @{ Exe = 'hayabusa.exe'; File = '*-win-x64.zip'; Folder = 'hayabusa'; Program = 'hayabusa-*.exe' }
+    'WithSecureLabs/chainsaw'    = @{ Exe = 'chainsaw.exe'; File = '*_all_platforms+rules.zip'; Folder = 'chainsaw'; Program = 'chainsaw_x86_64-pc-windows-msvc.exe' }
+    'NationalSecurityAgency/ghidra' = @{ Exe = 'ghidraRun.bat'; File = 'ghidra_*.zip'; Folder = 'ghidra'; Program = 'ghidraRun.bat' }
+    'gchq/CyberChef'             = @{ Exe = 'CyberChef.html'; File = 'CyberChef_*.zip'; Folder = 'cyberchef'; Program = 'CyberChef_*.html' }
+    'hashcat/hashcat'            = @{ Exe = 'hashcat.exe'; File = 'hashcat-*.7z'; Folder = 'hashcat'; Program = 'hashcat.exe' }
 }
 
 function Show-CategoryMenu {
@@ -219,7 +356,32 @@ function Install-UvTool([string]$Package) {
     & uv tool update-shell
 }
 
+function Expand-ToolFolder($Tool, [string]$Archive, [string]$Unpacked) {
+    # Keeps the whole release, replacing the previous version (old rules left behind would
+    # still be used).
+    $files = Join-Path $Unpacked 'files'
+    New-Item -ItemType Directory -Path $files -Force | Out-Null
+    if ($Archive -like '*.7z') {
+        $sevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+        if (-not (Test-Path $sevenZip)) { Install-WingetApp -Name '7-Zip' -Id '7zip.7zip' -Exact }
+        & $sevenZip x $Archive "-o$files" -y | Out-Null
+    }
+    else {
+        & "$env:SystemRoot\System32\tar.exe" -xf $Archive -C $files
+    }
+    if ($LASTEXITCODE -ne 0) { throw "couldn't unpack $(Split-Path $Archive -Leaf)" }
+    $program = Get-ChildItem $files -Recurse -File -Filter $Tool.Program | Select-Object -First 1
+    if (-not $program) { throw "$($Tool.Program) isn't in the download" }
+    if ($program.Name -ne $Tool.Exe) { Rename-Item $program.FullName $Tool.Exe }
+
+    $folder = Join-Path $toolsDir $Tool.Folder
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
+    # The program's own folder becomes the tool's folder, without the version in its name.
+    Move-Item $program.DirectoryName $folder
+}
+
 function Install-GitHubTool([string]$Repo) {
+    $ProgressPreference = 'SilentlyContinue'   # the progress bar makes big downloads very slow
     $tool = $githubTools[$Repo]
     $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest"
     $asset = $release.assets | Where-Object name -Like $tool.File | Select-Object -First 1
@@ -235,7 +397,10 @@ function Install-GitHubTool([string]$Repo) {
         if ($asset.digest -ne "sha256:$((Get-FileHash $download -Algorithm SHA256).Hash)") {
             throw "checksum missing or wrong for $($asset.name)"
         }
-        if ($asset.name -like '*.zip') {
+        if ($tool.Folder) {
+            Expand-ToolFolder $tool $download $unpacked
+        }
+        elseif ($asset.name -like '*.zip') {
             Expand-Archive $download -DestinationPath $unpacked -Force
         }
         elseif ($asset.name -like '*.tar.gz') {
@@ -246,14 +411,27 @@ function Install-GitHubTool([string]$Repo) {
         else {
             Rename-Item $download $tool.Exe
         }
-        $program = Get-ChildItem $unpacked -Recurse -File -Filter $tool.Exe | Select-Object -First 1
-        if (-not $program) { throw "$($tool.Exe) isn't in $($asset.name)" }
-        Copy-Item $program.FullName (Join-Path $folder $tool.Exe) -Force
+        if (-not $tool.Folder) {
+            $program = Get-ChildItem $unpacked -Recurse -File -Filter $tool.Exe | Select-Object -First 1
+            if (-not $program) { throw "$($tool.Exe) isn't in $($asset.name)" }
+            Copy-Item $program.FullName (Join-Path $folder $tool.Exe) -Force
+        }
     }
     finally {
         Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Add-ToUserPath $folder
+    if ($tool.Folder) { $folder = Join-Path $toolsDir $tool.Folder }
+    switch ($tool.Folder) {
+        'ghidra' {
+            # Ghidra needs a Java development kit.
+            Install-WingetApp -Name 'Java 25 (Temurin JDK)' -Id 'EclipseAdoptium.Temurin.25.JDK' -Exact
+            Add-StartMenuShortcut 'Ghidra' (Join-Path $folder $tool.Exe)
+        }
+        'cyberchef' { Add-StartMenuShortcut 'CyberChef' (Join-Path $folder $tool.Exe) }   # a web page that runs offline
+        # Hashcat expects to be run from its own folder.
+        'hashcat' { Add-StartMenuShortcut 'Hashcat folder' $folder }
+        default { Add-ToUserPath $folder }
+    }
     Write-Host "$($tool.Exe) $($release.tag_name) installed to $folder"
 }
 
@@ -297,6 +475,16 @@ function Install-NetworkMiner {
     Add-StartMenuShortcut 'NetworkMiner' (Join-Path $folder 'NetworkMiner.exe')
 }
 
+function Install-Bookmarks([string]$Group) {
+    # Only adds or refreshes the shortcuts listed here; anything else in the folder stays.
+    $folder = Join-Path $bookmarksDir $Group
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    foreach ($link in $bookmarks[$Group].GetEnumerator()) {
+        Set-Content -Path (Join-Path $folder "$($link.Key).url") -Value '[InternetShortcut]', "URL=$($link.Value)" -Encoding ASCII
+    }
+    Write-Host "$($bookmarks[$Group].Count) bookmarks saved to $folder"
+}
+
 function Install-App($App) {
     if (-not $App.Kind) {
         Install-WingetApp -Name $App.Name -Id $App.Id -Exact:([bool]$App.Exact)
@@ -308,6 +496,7 @@ function Install-App($App) {
         switch ($App.Kind) {
             'uv' { Install-UvTool $App.Id }
             'github' { Install-GitHubTool $App.Id }
+            'links' { Install-Bookmarks $App.Id }
             'zimmerman' { Install-ZimmermanTools }
             'networkminer' { Install-NetworkMiner }
         }
@@ -321,7 +510,11 @@ function Install-App($App) {
 function Test-NonWingetApp($App) {
     switch ($App.Kind) {
         'uv' { [bool]((Get-Command uv -ErrorAction SilentlyContinue) -and ((& uv tool list 2>$null) -match "^$(($App.Id -split '[@ ]')[0]) ")) }
-        'github' { Test-Path (Join-Path $toolsDir "bin\$($githubTools[$App.Id].Exe)") }
+        'github' {
+            $tool = $githubTools[$App.Id]
+            Test-Path (Join-Path $toolsDir "$(if ($tool.Folder) { $tool.Folder } else { 'bin' })\$($tool.Exe)")
+        }
+        'links' { Test-Path (Join-Path $bookmarksDir $App.Id) }
         'zimmerman' { Test-Path (Join-Path $toolsDir 'ZimmermanTools\net') }
         'networkminer' { Test-Path (Join-Path $toolsDir 'NetworkMiner\NetworkMiner.exe') }
     }

@@ -6,6 +6,7 @@ import io
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -49,6 +50,7 @@ class App:
     #                 name is passed to "uv tool install" as extra options.
     #   "github"    - standalone program from a GitHub release (see GITHUB_TOOLS)
     #   "zimmerman" - Eric Zimmerman's forensic tools
+    #   "links"     - a folder of website shortcuts on the Desktop (see BOOKMARKS)
     kind: str
     id: str
 
@@ -62,6 +64,16 @@ GITHUB_TOOLS = {
     "Velocidex/velociraptor": ("velociraptor", r"-darwin-arm64\.gz$", r"-darwin-amd64\.gz$"),
     "mandiant/capa": ("capa", r"-macos-arm64\.zip$", r"-macos\.zip$"),
     "sensepost/gowitness": ("gowitness", r"-darwin-arm64$", r"-darwin-amd64$"),
+    "Yamato-Security/hayabusa": ("hayabusa", r"-mac-aarch64\.zip$", r"-mac-x64\.zip$"),
+    "WithSecureLabs/chainsaw": ("chainsaw", r"_all_platforms\+rules\.zip$", r"_all_platforms\+rules\.zip$"),
+    "gchq/CyberChef": ("cyberchef", r"^CyberChef_.*\.zip$", r"^CyberChef_.*\.zip$"),
+}
+# Ones that need the files released with them, so the whole download is kept:
+# GitHub repo -> (program inside it for Apple silicon, for Intel)
+GITHUB_FOLDERS = {
+    "Yamato-Security/hayabusa": (r"^hayabusa-.*-mac-aarch64$", r"^hayabusa-.*-mac-x64$"),
+    "WithSecureLabs/chainsaw": (r"^chainsaw_aarch64-apple-darwin$", r"^chainsaw_x86_64-apple-darwin$"),
+    "gchq/CyberChef": (r"^CyberChef_.*\.html$", r"^CyberChef_.*\.html$"),  # a web page that runs offline
 }
 
 ZIMMERMAN_URL = "https://tools.ericzimmermanstools.com"
@@ -87,6 +99,20 @@ CATEGORIES = [
         App("Eric Zimmerman's tools (command-line ones)", "zimmerman", "ericzimmermanstools.com"),
         # NetworkMiner needs 32-bit Mono on a Mac, which macOS dropped in 10.15.
         App("Zeek (network forensics - counterpart to NetworkMiner)", "formula", "zeek"),
+        # Plaso breaks, or silently finds nothing, with library versions newer than itself, so
+        # this holds everything at its 2026-10-27 release. Move the date when a newer one is out.
+        App("Plaso (timelines from many evidence sources)", "uv", "plaso --python 3.12 --exclude-newer 2026-10-28"),
+        App("Hayabusa (hunt through Windows event logs)", "github", "Yamato-Security/hayabusa"),
+        App("Chainsaw (search Windows event logs and other artefacts)", "github", "WithSecureLabs/chainsaw"),
+        App("bulk_extractor (pull emails, URLs and more from disk images)", "formula", "bulk_extractor"),
+        App("TestDisk and PhotoRec (recover partitions and files)", "formula", "testdisk"),
+        App("dc3dd (forensic disk imaging)", "formula", "dc3dd"),
+        App("Ghidra (in-depth reverse engineering)", "formula", "ghidra"),
+        App("Suricata (check network traffic against intrusion rules)", "formula", "suricata"),
+        App("MVT (check phones for spyware)", "uv", "mvt"),
+        App("DB Browser for SQLite (browser and phone databases)", "cask", "db-browser-for-sqlite"),
+        App("CyberChef (decode and untangle data)", "github", "gchq/CyberChef"),
+        App("Lynis (audit this Mac's security settings)", "formula", "lynis"),
     ]),
     ("OSINT", [
         App("Maltego (link analysis)", "cask", "maltego"),
@@ -104,8 +130,114 @@ CATEGORIES = [
         App("Instaloader (Instagram posts and metadata)", "uv", "instaloader"),
         App("Tor Browser", "cask", "tor-browser"),
         App("Google Earth Pro (geolocation)", "cask", "google-earth-pro"),
+        App("httpx (check which web servers are live)", "formula", "httpx"),
+        App("gallery-dl (download images from many sites)", "formula", "gallery-dl"),
+    ]),
+    ("Security Testing", [
+        App("Burp Suite Community (intercept and test web traffic)", "cask", "burp-suite"),
+        App("ZAP (web app scanner)", "cask", "zap"),
+        App("Nuclei (scan for known vulnerabilities)", "formula", "nuclei"),
+        App("sqlmap (SQL injection)", "formula", "sqlmap"),
+        App("ffuf (find hidden web pages)", "formula", "ffuf"),
+        App("testssl.sh (check TLS settings)", "formula", "testssl"),
+        App("Hashcat (password recovery)", "formula", "hashcat"),
+        App("John the Ripper (password recovery)", "formula", "john-jumbo"),
+        App("Trivy (scan containers and code for vulnerabilities)", "formula", "trivy"),
+    ]),
+    ("Desktop Bookmarks", [
+        App("VirusTotal, abuse.ch and other lookups", "links", "Threat Intelligence"),
+        App("Online sandboxes and scanners", "links", "Malware and Phishing Analysis"),
+        App("MITRE ATT&CK, LOLBAS, Sigma rules", "links", "Attack Techniques and Detection"),
+        App("CVE lookups and known exploited flaws", "links", "Vulnerabilities"),
+        App("Playbooks, guides and ransomware help", "links", "Incident Response"),
+        App("People, domains and geolocation", "links", "OSINT"),
+        App("Hands-on labs and practice cases", "links", "Training"),
+        App("Security news and incident write-ups", "links", "News"),
     ]),
 ]
+
+# Website shortcuts, one folder per group. The same list is in all three scripts.
+BOOKMARKS_DIR = Path.home() / "Desktop" / "Cyber Bookmarks"
+BOOKMARKS = {
+    "Threat Intelligence": {
+        "VirusTotal": "https://www.virustotal.com/",
+        "AbuseIPDB": "https://www.abuseipdb.com/",
+        "AlienVault OTX": "https://otx.alienvault.com/",
+        "MalwareBazaar": "https://bazaar.abuse.ch/",
+        "ThreatFox": "https://threatfox.abuse.ch/",
+        "URLhaus": "https://urlhaus.abuse.ch/",
+        "GreyNoise": "https://viz.greynoise.io/",
+        "Cisco Talos": "https://talosintelligence.com/",
+        "Hunt.io": "https://hunt.io/",
+        "Validin": "https://www.validin.com/",
+        "ThreatHunt.app": "https://threathunt.app/",
+    },
+    "Malware and Phishing Analysis": {
+        "ANY.RUN": "https://app.any.run/",
+        "Hybrid Analysis": "https://hybrid-analysis.com/",
+        "Joe Sandbox": "https://www.joesandbox.com/",
+        "Triage": "https://tria.ge/",
+        "urlscan.io": "https://urlscan.io/",
+        "PhishTank": "https://phishtank.org/",
+        "CyberChef": "https://gchq.github.io/CyberChef/",
+        "Unprotect Project": "https://unprotect.it/",
+    },
+    "Attack Techniques and Detection": {
+        "MITRE ATT&CK": "https://attack.mitre.org/",
+        "MITRE D3FEND": "https://d3fend.mitre.org/",
+        "LOLBAS": "https://lolbas-project.github.io/",
+        "GTFOBins": "https://gtfobins.org/",
+        "LOLDrivers": "https://www.loldrivers.io/",
+        "Sigma rules": "https://github.com/SigmaHQ/sigma",
+        "Detection.FYI": "https://detection.fyi/",
+        "KQL Search": "https://www.kqlsearch.com/",
+    },
+    "Vulnerabilities": {
+        "CISA Known Exploited Vulnerabilities": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+        "NVD": "https://nvd.nist.gov/",
+        "CVE.org": "https://www.cve.org/",
+        "EPSS": "https://www.first.org/epss/",
+        "Exploit Database": "https://www.exploit-db.com/",
+    },
+    "Incident Response": {
+        "NIST Incident Response": "https://csrc.nist.gov/projects/incident-response",
+        "NIST Cybersecurity Framework": "https://www.nist.gov/cyberframework",
+        "CISA StopRansomware": "https://www.cisa.gov/stopransomware",
+        "No More Ransom": "https://www.nomoreransom.org/",
+        "ID Ransomware": "https://id-ransomware.malwarehunterteam.com/",
+        "SANS DFIR posters and cheat sheets": "https://www.sans.org/posters/",
+        "Awesome Incident Response": "https://github.com/meirwah/awesome-incident-response",
+        "BlueTeam-Tools": "https://github.com/A-poc/BlueTeam-Tools",
+    },
+    "OSINT": {
+        "OSINT Framework": "https://osintframework.com/",
+        "Bellingcat Toolkit": "https://bellingcat.gitbook.io/toolkit",
+        "IntelTechniques": "https://inteltechniques.com/tools/",
+        "Have I Been Pwned": "https://haveibeenpwned.com/",
+        "Shodan": "https://www.shodan.io/",
+        "Censys": "https://search.censys.io/",
+        "crt.sh certificate search": "https://crt.sh/",
+        "DNSDumpster": "https://dnsdumpster.com/",
+        "Wayback Machine": "https://web.archive.org/",
+        "SunCalc": "https://www.suncalc.org/",
+    },
+    "Training": {
+        "TryHackMe": "https://tryhackme.com/",
+        "Hack The Box": "https://www.hackthebox.com/",
+        "CyberDefenders": "https://cyberdefenders.org/",
+        "LetsDefend": "https://letsdefend.io/",
+        "KC7": "https://kc7cyber.com/",
+        "Malware Traffic Analysis": "https://www.malware-traffic-analysis.net/",
+    },
+    "News": {
+        "The DFIR Report": "https://thedfirreport.com/",
+        "BleepingComputer": "https://www.bleepingcomputer.com/",
+        "Krebs on Security": "https://krebsonsecurity.com/",
+        "SANS Internet Storm Center": "https://isc.sans.edu/",
+        "CISA Advisories": "https://www.cisa.gov/news-events/cybersecurity-advisories",
+        "The Hacker News": "https://thehackernews.com/",
+    },
+}
 
 
 class SelectionCancelled(Exception):
@@ -215,6 +347,27 @@ def write_program(path, content):
     temp.replace(path)
 
 
+def install_tool_folder(repo, command, content):
+    """Unpack a whole release into TOOLS_DIR, replacing the previous version (old rules
+    left behind would still be used), and add a command that runs it."""
+    folder = TOOLS_DIR / command
+    unpacked = TOOLS_DIR / f"{command}.new"
+    shutil.rmtree(unpacked, ignore_errors=True)
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        archive.extractall(unpacked)
+    pattern = GITHUB_FOLDERS[repo][0 if platform.machine() == "arm64" else 1]
+    program = next((p for p in unpacked.rglob("*") if p.is_file() and re.search(pattern, p.name)), None)
+    if not program:
+        raise RuntimeError(f"the {command} program isn't in its download")
+    program.chmod(0o755)
+    if folder.exists():
+        shutil.rmtree(folder)
+    unpacked.rename(folder)
+    target = folder / program.relative_to(unpacked)
+    opener = "open " if target.suffix == ".html" else ""
+    write_program(BIN_DIR / command, f'#!/bin/sh\nexec {opener}"{target}" "$@"\n'.encode())
+
+
 def install_github_tool(repo):
     command, arm_pattern, intel_pattern = GITHUB_TOOLS[repo]
     pattern = arm_pattern if platform.machine() == "arm64" else intel_pattern
@@ -228,6 +381,11 @@ def install_github_tool(repo):
     if asset.get("digest") != f"sha256:{hashlib.sha256(content).hexdigest()}":
         raise RuntimeError(f"checksum missing or wrong for {asset['name']}")
 
+    if repo in GITHUB_FOLDERS:
+        ensure_bin_dir_on_path()
+        install_tool_folder(repo, command, content)
+        print(f"{command} {release['tag_name']} installed to {TOOLS_DIR / command}")
+        return
     if asset["name"].endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             program = archive.read(command)
@@ -277,7 +435,23 @@ def install_zimmerman_tools():
         raise RuntimeError(f"couldn't download {', '.join(failed)}")
 
 
+def install_bookmarks(group):
+    """Only adds or refreshes the shortcuts listed here; anything else in the folder stays."""
+    folder = BOOKMARKS_DIR / group
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, url in BOOKMARKS[group].items():
+        (folder / f"{name}.webloc").write_bytes(plistlib.dumps({"URL": url}))
+    print(f"{len(BOOKMARKS[group])} bookmarks saved to {folder}")
+
+
 def install_app(app):
+    if app.kind == "links":
+        try:
+            install_bookmarks(app.id)
+            return True
+        except OSError as e:
+            print(f"Warning: {app.name}: {e}")
+            return False
     if app.kind == "tap":
         return run(["brew", "install", *app.id.split()])
     if app.kind == "uv":
@@ -367,6 +541,8 @@ def report_tools():
                 found = app.id.split()[0] in uv_tools
             elif app.kind == "github":
                 found = (BIN_DIR / GITHUB_TOOLS[app.id][0]).exists()
+            elif app.kind == "links":
+                found = (BOOKMARKS_DIR / app.id).is_dir()
             elif app.kind == "zimmerman":
                 found = (TOOLS_DIR / "zimmerman").is_dir()
             else:
@@ -388,11 +564,11 @@ def normalize_switches(parser, argv):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Installs cyber security tools picked from a menu per category: "
-                                                 "Incident Response and OSINT. Needs Homebrew, which "
+                                                 "Incident Response, OSINT, Security Testing and Desktop Bookmarks. Needs Homebrew, which "
                                                  "01.Setup-Mac.py installs. Run with no options to show this help.")
     parser.add_argument("--run", action="store_true", help="Choose tools from the menus and install them.")
     parser.add_argument("--install-all", action="store_true", dest="install_all",
-                        help="Skip the menus and install every tool in both categories.")
+                        help="Skip the menus and install every tool in every category.")
     parser.add_argument("--report", action="store_true",
                         help="Show which tools are installed (every tool in the catalog), without changing anything.")
     if len(sys.argv) == 1:

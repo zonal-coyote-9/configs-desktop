@@ -12,7 +12,7 @@ Every platform follows the same general shape:
 3. **Secure** — optional, run any time after setup. Reversible hardening in independently-selectable categories, with harden / report / restore-defaults modes.
 4. **Update** — recurring, run any time to pull in OS/package updates. Not a first-run step.
 5. **Separate admin** — optional, one-time, run last. Creates a separate admin account and makes your everyday account a standard user.
-6. **Cyber tools** — optional, run any time after setup but before separate admin. Installs incident response and OSINT (open-source intelligence) tools picked from menus.
+6. **Cyber tools** — optional, run any time after setup but before separate admin. Installs incident response, OSINT (open-source intelligence) and security testing tools picked from menus, plus a Desktop folder of useful websites.
 
 Each folder has its own README with full usage for every script: [Fedora](Fedora/README.md), [Mac](Mac/README.md), [Windows](Windows/README.md), [Functions](Functions/README.md). The platform READMEs are also included in each platform's release download.
 

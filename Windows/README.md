@@ -199,7 +199,7 @@ The admin account is never deleted automatically — remove it in Settings › A
 
 ## 07.Setup-CyberTools-Windows.ps1 — cyber security tools (optional)
 
-Installs tools picked from two menus, **Incident Response** and **OSINT**. The same tools are used on all three platforms where possible. Run it before `06.Separate-Admin-Windows.ps1`, because many of the installs need admin rights.
+Installs tools picked from four menus: **Incident Response**, **OSINT**, **Security Testing** and **Desktop Bookmarks**. The same tools are used on all three platforms where possible. Run it before `06.Separate-Admin-Windows.ps1`, because many of the installs need admin rights.
 
 ```powershell
 .\07.Setup-CyberTools-Windows.ps1 -Run           # choose tools from the menus
@@ -210,7 +210,7 @@ Installs tools picked from two menus, **Incident Response** and **OSINT**. The s
 | Parameter | What it does |
 |---|---|
 | `-Run` | Asks which tools you want, then installs them. |
-| `-InstallAll` | Skips the menus and installs every tool in both categories. |
+| `-InstallAll` | Skips the menus and installs every tool in every category. |
 | `-Report` | Shows which tools are installed. It checks **every tool in the catalog**, so ones you'd skip show up as missing too. |
 
 **Menu keys:** `A` = all tools in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
@@ -219,23 +219,53 @@ Installs tools picked from two menus, **Incident Response** and **OSINT**. The s
 
 - Velociraptor, osquery, Volatility 3, YARA, capa, oletools, Cutter, ClamAV, ExifTool, Nmap and Autopsy (built on The Sleuth Kit).
 - The full Sysinternals Suite, all of Eric Zimmerman's tools, and NetworkMiner.
+- Timelines and logs: Plaso (`log2timeline`), Hayabusa and Chainsaw (Windows event logs), Suricata (network traffic).
+- Disks and files: bulk_extractor, TestDisk and PhotoRec, DB Browser for SQLite. For disk imaging, get FTK Imager from its maker, Exterro; it isn't in `winget`.
+- Ghidra (reverse engineering) and MVT (checks phones for spyware; some features only work on Mac and Linux).
+- CyberChef (decodes and untangles data; works offline from its Start menu shortcut), dnSpyEx (takes apart .NET programs) and System Informer (inspects running processes).
 
 **OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
 
 - **People and accounts:** Sherlock and Maigret (find a username across sites), GHunt (Google accounts), Instaloader (Instagram posts and metadata).
-- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices).
-- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), Tor Browser.
+- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices), httpx (which web servers are live).
+- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), gallery-dl (images from many sites), Tor Browser.
 - **Analysis:** Maltego (link analysis), Google Earth Pro (geolocation).
 - **Accounts needed:** Maltego asks you to sign in. Shodan needs an API key (`shodan init KEY`), and GHunt needs a Google login (`ghunt login`); use a separate account, not your own.
 
+**Security Testing** — tools for testing systems you own or have permission to test:
+
+- **Web apps:** Burp Suite Community, ZAP, sqlmap (SQL injection), ffuf (hidden pages), SSLyze (TLS settings).
+- **Vulnerabilities:** Nuclei, Trivy (containers and code).
+- **Password recovery:** Hashcat.
+
+Metasploit, Hydra, aircrack-ng and similar tools are left out: a Kali virtual machine suits them better.
+
+**Desktop Bookmarks** — makes a `Cyber Bookmarks` folder on your Desktop with the website folders you pick:
+
+- **Threat Intelligence:** VirusTotal, AbuseIPDB, AlienVault OTX, MalwareBazaar, ThreatFox, URLhaus, GreyNoise, Cisco Talos, Hunt.io, Validin, ThreatHunt.app.
+- **Malware and Phishing Analysis:** ANY.RUN, Hybrid Analysis, Joe Sandbox, Triage, urlscan.io, PhishTank, CyberChef, Unprotect Project.
+- **Attack Techniques and Detection:** MITRE ATT&CK, MITRE D3FEND, LOLBAS, GTFOBins, LOLDrivers, Sigma rules, Detection.FYI, KQL Search.
+- **Vulnerabilities:** CISA Known Exploited Vulnerabilities, NVD, CVE.org, EPSS, Exploit Database.
+- **Incident Response:** NIST Incident Response, NIST Cybersecurity Framework, CISA StopRansomware, No More Ransom, ID Ransomware, SANS DFIR posters and cheat sheets, Awesome Incident Response, BlueTeam-Tools.
+- **OSINT:** OSINT Framework, Bellingcat Toolkit, IntelTechniques, Have I Been Pwned, Shodan, Censys, crt.sh certificate search, DNSDumpster, Wayback Machine, SunCalc.
+- **Training:** TryHackMe, Hack The Box, CyberDefenders, LetsDefend, KC7, Malware Traffic Analysis.
+- **News:** The DFIR Report, BleepingComputer, Krebs on Security, SANS Internet Storm Center, CISA Advisories, The Hacker News.
+
+Running it again refreshes these links and leaves anything you've added alone. Some sites need a free account. Don't upload confidential files to online scanners: many share what they're given.
+
 **Where they come from:**
 
-- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader. `uv` is installed if it's missing, and so is Git for theHarvester.
-- **Downloaded to `%LOCALAPPDATA%\Programs\cyber-tools`:** capa, Amass, Subfinder, gowitness, NetworkMiner and the Zimmerman tools. NetworkMiner and the Zimmerman tools folder get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, SSLyze, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader. `uv` is installed if it's missing, and so is Git for theHarvester.
+- **Downloaded to `%LOCALAPPDATA%\Programs\cyber-tools`:** capa, Hayabusa, Chainsaw, CyberChef, bulk_extractor, Ghidra, Amass, Subfinder, httpx, gowitness, Nuclei, Hashcat, NetworkMiner and the Zimmerman tools. Ghidra also installs Java 25, and Hashcat installs 7-Zip if it's missing. CyberChef, Ghidra, NetworkMiner, and the Hashcat and Zimmerman tools folders get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
 - **From `winget`:** everything else.
 
 **Good to know:**
 
+- **Hayabusa and Chainsaw** come with their detection rules. Picking them again replaces their whole folder, so don't keep your own files in it.
+- **Plaso** is held at its October 2026 release, because newer versions of the libraries it uses break it. `04.Update-Windows.ps1` won't move it.
+- **MVT** needs known spyware indicators before its first check: run `mvt-ios download-iocs`.
+- **Hashcat** has to be run from its own folder; open it from the Start menu shortcut.
+- **Suricata** needs Npcap to capture live traffic; Nmap's installer includes it.
 - **ClamAV** needs a `freshclam.conf` and a run of `freshclam` before its first scan.
 - Antivirus software may flag some of these tools. Check before installing them on a work PC.
 - `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones, pick them again in this script.

@@ -185,7 +185,7 @@ The admin account is never deleted automatically — remove it with `sudo userde
 
 ## 07.Setup-CyberTools-Fedora.sh — cyber security tools (optional)
 
-Installs tools picked from two menus, **Incident Response** and **OSINT**. The same tools are used on all three platforms where possible. Run it as your normal user. Run it before `06.Separate-Admin-Fedora.sh`, because many of the installs need admin rights.
+Installs tools picked from four menus: **Incident Response**, **OSINT**, **Security Testing** and **Desktop Bookmarks**. The same tools are used on all three platforms where possible. Run it as your normal user. Run it before `06.Separate-Admin-Fedora.sh`, because many of the installs need admin rights.
 
 ```bash
 ./07.Setup-CyberTools-Fedora.sh -Run           # choose tools from the menus
@@ -196,7 +196,7 @@ Installs tools picked from two menus, **Incident Response** and **OSINT**. The s
 | Option | What it does |
 |---|---|
 | `-Run` | Asks which tools you want, then installs them. |
-| `-InstallAll` | Skips the menus and installs every tool in both categories. |
+| `-InstallAll` | Skips the menus and installs every tool in every category. |
 | `-Report` | Shows which tools are installed. It checks **every tool in the catalog**, so ones you'd skip show up as missing too. |
 
 **Menu keys:** `A` = all tools in the category, `S` or Enter = skip it, `Q` = quit without installing anything, or numbers such as `1,3`.
@@ -207,25 +207,53 @@ Installs tools picked from two menus, **Incident Response** and **OSINT**. The s
 - Microsoft's Linux versions of the Sysinternals tools: ProcDump, Process Monitor and Sysmon. Sysmon is installed but doesn't start recording until you set it up with `sudo sysmon -accepteula -i`.
 - Eric Zimmerman's command-line tools (e.g. `EvtxECmd`, `MFTECmd`). His graphical tools only run on Windows.
 - NetworkMiner, which opens saved captures here; use Wireshark to capture.
+- Timelines and logs: Plaso (`log2timeline`), Hayabusa and Chainsaw (Windows event logs), Suricata (network traffic).
+- Disks and files: Foremost (in place of bulk_extractor, which Fedora doesn't package), TestDisk and PhotoRec, dc3dd, DB Browser for SQLite.
+- Ghidra (reverse engineering) and MVT (checks phones for spyware).
+- CyberChef (decodes and untangles data; `cyberchef` opens it in your browser and it works offline) and Lynis (audits this machine's security: `sudo lynis audit system`).
 
 **OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
 
 - **People and accounts:** Sherlock and Maigret (find a username across sites), GHunt (Google accounts), Instaloader (Instagram posts and metadata).
-- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices).
-- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), Tor Browser.
+- **Domains and infrastructure:** theHarvester (emails, names and hosts), Amass and Subfinder (subdomains), dnstwist (lookalike and phishing domains), Shodan (internet-connected devices), httpx (which web servers are live).
+- **Websites:** gowitness (screenshots; needs Chrome or Chromium), waybackpack (Wayback Machine history), gallery-dl (images from many sites), Tor Browser.
 - **Analysis:** Maltego (link analysis), Google Earth Pro (geolocation).
 - **Accounts needed:** Maltego asks you to sign in. Shodan needs an API key (`shodan init KEY`), and GHunt needs a Google login (`ghunt login`); use a separate account, not your own.
 
+**Security Testing** — tools for testing systems you own or have permission to test:
+
+- **Web apps:** Burp Suite Community, ZAP, sqlmap (SQL injection), ffuf (hidden pages), testssl.sh (TLS settings).
+- **Vulnerabilities:** Nuclei, Trivy (containers and code).
+- **Password recovery:** Hashcat, John the Ripper.
+
+Metasploit, Hydra, aircrack-ng and similar tools are left out: a Kali virtual machine suits them better.
+
+**Desktop Bookmarks** — makes a `Cyber Bookmarks` folder on your Desktop with the website folders you pick:
+
+- **Threat Intelligence:** VirusTotal, AbuseIPDB, AlienVault OTX, MalwareBazaar, ThreatFox, URLhaus, GreyNoise, Cisco Talos, Hunt.io, Validin, ThreatHunt.app.
+- **Malware and Phishing Analysis:** ANY.RUN, Hybrid Analysis, Joe Sandbox, Triage, urlscan.io, PhishTank, CyberChef, Unprotect Project.
+- **Attack Techniques and Detection:** MITRE ATT&CK, MITRE D3FEND, LOLBAS, GTFOBins, LOLDrivers, Sigma rules, Detection.FYI, KQL Search.
+- **Vulnerabilities:** CISA Known Exploited Vulnerabilities, NVD, CVE.org, EPSS, Exploit Database.
+- **Incident Response:** NIST Incident Response, NIST Cybersecurity Framework, CISA StopRansomware, No More Ransom, ID Ransomware, SANS DFIR posters and cheat sheets, Awesome Incident Response, BlueTeam-Tools.
+- **OSINT:** OSINT Framework, Bellingcat Toolkit, IntelTechniques, Have I Been Pwned, Shodan, Censys, crt.sh certificate search, DNSDumpster, Wayback Machine, SunCalc.
+- **Training:** TryHackMe, Hack The Box, CyberDefenders, LetsDefend, KC7, Malware Traffic Analysis.
+- **News:** The DFIR Report, BleepingComputer, Krebs on Security, SANS Internet Storm Center, CISA Advisories, The Hacker News.
+
+Running it again refreshes these links and leaves anything you've added alone. GNOME doesn't show icons on the desktop itself, so open the folder from Files. Some sites need a free account. Don't upload confidential files to online scanners: many share what they're given.
+
 **Where they come from:**
 
-- **Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, chkrootkit, Subfinder, Tor Browser and Google Earth Pro.
+- **Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, chkrootkit, Foremost, TestDisk, dc3dd, Ghidra, Suricata, DB Browser for SQLite, Lynis, Subfinder, Tor Browser, Google Earth Pro, and all the Security Testing tools except sqlmap.
 - **Their makers' repositories, added when picked:** osquery and the Sysinternals tools.
-- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader.
-- **Downloaded to `~/.local`:** Velociraptor, capa, NetworkMiner, Amass, gowitness and the Zimmerman tools.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, gallery-dl, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader.
+- **Downloaded to `~/.local`:** Velociraptor, capa, Hayabusa, Chainsaw, CyberChef, NetworkMiner, Amass, httpx, gowitness and the Zimmerman tools.
 - **maltego.com:** Maltego. Its package isn't signed, so `dnf` can't check who made it. Picking it also turns on Adoptium's repository, for the Java 17 it needs.
 
 **Good to know:**
 
+- **Hayabusa and Chainsaw** come with their detection rules. Picking them again replaces their whole folder, so don't keep your own files in it.
+- **Plaso** is held at its October 2026 release, because newer versions of the libraries it uses break it. `04.Update-Fedora.sh` won't move it.
+- **MVT** needs known spyware indicators before its first check: run `mvt-ios download-iocs`.
 - **ClamAV** needs virus definitions before its first scan: run `sudo freshclam`.
 - `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update Maltego and the ones downloaded to `~/.local`, pick them again in this script.
 - Only scan or investigate systems and people you're authorised to.
