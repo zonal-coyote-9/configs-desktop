@@ -226,6 +226,10 @@ Installs tools picked from four menus: **Incident Response**, **OSINT**, **Secur
 - Disks and files: bulk_extractor, TestDisk and PhotoRec, dc3dd, DB Browser for SQLite.
 - Ghidra (reverse engineering; start it with `ghidraRun`) and MVT (checks phones for spyware).
 - CyberChef (decodes and untangles data; `cyberchef` opens it in your browser and it works offline) and Lynis (audits this Mac's security: `sudo lynis audit system`).
+- Memory and malware: MemProcFS (browse a Windows memory capture like a drive), YARA Forge rules (thousands of ready-made malware rules; scan with `yara-forge FILE`), Detect It Easy (identifies unknown files) and Hex Fiend (hex editor, in place of HxD).
+- Browser, email and documents: Hindsight (browser history), extract-msg (saved Outlook emails) and peepdf (suspicious PDFs).
+- Collecting evidence: UAC (from this Mac), mac_apt (examines Mac disk images), Acquire (from a disk image) and Dissect (searches disk images, with `target-query` and `target-shell`).
+- Microsoft 365, Entra and Azure: Microsoft-Extractor-Suite (collects logs) and Monkey365 (reviews settings). They run in PowerShell 7 (`pwsh`) and ask you to sign in.
 
 **OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
 
@@ -258,8 +262,9 @@ Running it again refreshes these links and leaves anything you've added alone. S
 
 **Where they come from:**
 
-- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, Sherlock, Maigret, GHunt, dnstwist, Shodan, waybackpack and Instaloader.
-- **Downloaded to `~/.local`:** Velociraptor, capa, Hayabusa, Chainsaw, CyberChef, gowitness and the Zimmerman tools. `~/.local/bin` is added to your `PATH`, so open a new terminal to use them.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, Sherlock, Maigret, GHunt, dnstwist, Shodan, waybackpack, Instaloader, Hindsight, extract-msg, peepdf, Dissect and Acquire.
+- **Downloaded to `~/.local`:** Velociraptor, capa, Hayabusa, Chainsaw, CyberChef, gowitness, MemProcFS, the YARA Forge rules, Detect It Easy, UAC, mac_apt and the Zimmerman tools. `~/.local/bin` is added to your `PATH`, so open a new terminal to use them.
+- **From the PowerShell Gallery:** Microsoft-Extractor-Suite and Monkey365. PowerShell is installed if it's missing.
 - **From Homebrew:** everything else.
 
 **Good to know:**
@@ -267,8 +272,12 @@ Running it again refreshes these links and leaves anything you've added alone. S
 - **Hayabusa and Chainsaw** come with their detection rules. Picking them again replaces their whole folder, so don't keep your own files in it.
 - **Plaso** is held at its October 2026 release, because newer versions of the libraries it uses break it. `04.Update-Mac.py` won't move it.
 - **MVT** needs known spyware indicators before its first check: run `mvt-ios download-iocs`.
+- **MemProcFS** also installs macFUSE, which you have to allow in System Settings > Privacy & Security and then restart. MemProcFS won't start without it. Open a capture with `memprocfs -device FILE -mount FOLDER`.
+- **Microsoft-Extractor-Suite** makes an `Output` folder wherever you are when you load it, so go to your case folder first, then run `Import-Module Microsoft-Extractor-Suite`.
+- **YARA Forge** needs YARA, which is also in this menu.
+- **UAC** needs `sudo` and full paths, e.g. `sudo ~/.local/bin/uac -p ir_triage /path/to/case`. Give your terminal Full Disk Access first, or it will miss files.
 - **ClamAV** needs virus definitions before its first scan: copy `$(brew --prefix)/etc/clamav/freshclam.conf.sample` to `freshclam.conf` in the same folder, delete its `Example` line, then run `freshclam`.
-- `04.Update-Mac.py` updates the Homebrew and `uv` tools. To update the downloaded ones, pick them again in this script.
+- `04.Update-Mac.py` updates the Homebrew and `uv` tools. To update the downloaded ones and the PowerShell modules, pick them again in this script.
 - Only scan or investigate systems and people you're authorised to.
 
 ---

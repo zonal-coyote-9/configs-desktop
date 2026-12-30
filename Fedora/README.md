@@ -211,6 +211,10 @@ Installs tools picked from four menus: **Incident Response**, **OSINT**, **Secur
 - Disks and files: Foremost (in place of bulk_extractor, which Fedora doesn't package), TestDisk and PhotoRec, dc3dd, DB Browser for SQLite.
 - Ghidra (reverse engineering) and MVT (checks phones for spyware).
 - CyberChef (decodes and untangles data; `cyberchef` opens it in your browser and it works offline) and Lynis (audits this machine's security: `sudo lynis audit system`).
+- Memory and malware: MemProcFS (browse a memory capture like a drive), YARA Forge rules (thousands of ready-made malware rules; scan with `yara-forge FILE`), Detect It Easy (identifies unknown files) and GHex (hex editor, in place of HxD).
+- Browser, email and documents: Hindsight (browser history), extract-msg (saved Outlook emails) and peepdf (suspicious PDFs).
+- Collecting evidence: UAC (from this machine), Acquire (from a disk image) and Dissect (searches disk images, with `target-query` and `target-shell`).
+- Microsoft 365, Entra and Azure: Microsoft-Extractor-Suite (collects logs) and Monkey365 (reviews settings). They run in PowerShell 7 (`pwsh`) and ask you to sign in.
 
 **OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
 
@@ -243,10 +247,11 @@ Running it again refreshes these links and leaves anything you've added alone. G
 
 **Where they come from:**
 
-- **Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, chkrootkit, Foremost, TestDisk, dc3dd, Ghidra, Suricata, DB Browser for SQLite, Lynis, Subfinder, Tor Browser, Google Earth Pro, and all the Security Testing tools except sqlmap.
+- **Fedora or Flathub:** YARA, Cutter, ClamAV, ExifTool, Nmap, The Sleuth Kit, chkrootkit, Foremost, TestDisk, dc3dd, Ghidra, Suricata, DB Browser for SQLite, Lynis, GHex, Detect It Easy, Subfinder, Tor Browser, Google Earth Pro, and all the Security Testing tools except sqlmap.
 - **Their makers' repositories, added when picked:** osquery and the Sysinternals tools.
-- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, gallery-dl, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader.
-- **Downloaded to `~/.local`:** Velociraptor, capa, Hayabusa, Chainsaw, CyberChef, NetworkMiner, Amass, httpx, gowitness and the Zimmerman tools.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, gallery-dl, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack, Instaloader, Hindsight, extract-msg, peepdf, Dissect and Acquire.
+- **Downloaded to `~/.local`:** Velociraptor, capa, Hayabusa, Chainsaw, CyberChef, NetworkMiner, Amass, httpx, gowitness, MemProcFS, the YARA Forge rules, UAC and the Zimmerman tools.
+- **From the PowerShell Gallery:** Microsoft-Extractor-Suite and Monkey365. If PowerShell is missing, it's installed from Microsoft's GitHub releases.
 - **maltego.com:** Maltego. Its package isn't signed, so `dnf` can't check who made it. Picking it also turns on Adoptium's repository, for the Java 17 it needs.
 
 **Good to know:**
@@ -254,8 +259,12 @@ Running it again refreshes these links and leaves anything you've added alone. G
 - **Hayabusa and Chainsaw** come with their detection rules. Picking them again replaces their whole folder, so don't keep your own files in it.
 - **Plaso** is held at its October 2026 release, because newer versions of the libraries it uses break it. `04.Update-Fedora.sh` won't move it.
 - **MVT** needs known spyware indicators before its first check: run `mvt-ios download-iocs`.
+- **MemProcFS** opens a capture with `memprocfs -device FILE -mount FOLDER`.
+- **Microsoft-Extractor-Suite** makes an `Output` folder wherever you are when you load it, so go to your case folder first, then run `Import-Module Microsoft-Extractor-Suite`.
+- **YARA Forge** needs YARA, which is also in this menu.
+- **UAC** needs `sudo` and full paths, e.g. `sudo ~/.local/bin/uac -p ir_triage /path/to/case`.
 - **ClamAV** needs virus definitions before its first scan: run `sudo freshclam`.
-- `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update Maltego and the ones downloaded to `~/.local`, pick them again in this script.
+- `04.Update-Fedora.sh` updates the `dnf`, Flatpak and `uv` tools. To update Maltego, PowerShell and its modules, and the ones downloaded to `~/.local`, pick them again in this script.
 - Only scan or investigate systems and people you're authorised to.
 
 ---

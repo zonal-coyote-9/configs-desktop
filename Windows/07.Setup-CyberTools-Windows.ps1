@@ -47,6 +47,7 @@ if (-not ($Run -or $InstallAll -or $Report)) {
 #   uv           - Python command-line tool installed with uv, from PyPI unless the Id is
 #                  "name@git+URL". Anything after the name is passed on as extra options.
 #   github       - standalone program from a GitHub release (see $githubTools)
+#   psmodule     - PowerShell module from the PowerShell Gallery, for PowerShell 7
 #   links        - a folder of website shortcuts on the Desktop (see $bookmarks)
 #   zimmerman / networkminer - downloaded from their makers' sites
 $categories = @(
@@ -82,6 +83,18 @@ $categories = @(
             [pscustomobject]@{ Name = 'CyberChef (decode and untangle data)'; Id = 'gchq/CyberChef'; Kind = 'github' }
             [pscustomobject]@{ Name = 'dnSpyEx (take apart .NET programs)'; Id = 'dnSpyEx.dnSpy'; Exact = $true }
             [pscustomobject]@{ Name = 'System Informer (inspect running processes)'; Id = 'WinsiderSS.SystemInformer'; Exact = $true }
+            [pscustomobject]@{ Name = 'MemProcFS (browse a memory capture like a drive)'; Id = 'ufrisk/MemProcFS'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'YARA Forge rules (ready-made malware rules for YARA)'; Id = 'YARAHQ/yara-forge'; Kind = 'github' }
+            [pscustomobject]@{ Name = 'Hindsight (browser history timelines)'; Id = 'pyhindsight'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'extract-msg (read saved Outlook emails)'; Id = 'extract-msg'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'peepdf (suspicious PDF files)'; Id = 'peepdf-3'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'Dissect (search disk images for evidence)'; Id = 'dissect-target[full]'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'Acquire (collect evidence from this PC or a disk image)'; Id = 'acquire'; Kind = 'uv' }
+            [pscustomobject]@{ Name = 'HxD (hex editor)'; Id = 'MHNexus.HxD'; Exact = $true }
+            [pscustomobject]@{ Name = 'Detect It Easy (identify unknown files)'; Id = 'horsicq.DIE-engine'; Exact = $true }
+            [pscustomobject]@{ Name = 'Microsoft-Extractor-Suite (collect Microsoft 365 and Entra logs)'; Id = 'Microsoft-Extractor-Suite'; Kind = 'psmodule' }
+            [pscustomobject]@{ Name = 'Monkey365 (review Microsoft 365, Entra and Azure settings)'; Id = 'monkey365'; Kind = 'psmodule' }
+            [pscustomobject]@{ Name = 'PersistenceSniper (find what malware set to start automatically)'; Id = 'PersistenceSniper'; Kind = 'psmodule' }
         )
     },
     [pscustomobject]@{
@@ -237,6 +250,24 @@ $githubTools = @{
     'NationalSecurityAgency/ghidra' = @{ Exe = 'ghidraRun.bat'; File = 'ghidra_*.zip'; Folder = 'ghidra'; Program = 'ghidraRun.bat' }
     'gchq/CyberChef'             = @{ Exe = 'CyberChef.html'; File = 'CyberChef_*.zip'; Folder = 'cyberchef'; Program = 'CyberChef_*.html' }
     'hashcat/hashcat'            = @{ Exe = 'hashcat.exe'; File = 'hashcat-*.7z'; Folder = 'hashcat'; Program = 'hashcat.exe' }
+    'ufrisk/MemProcFS'           = @{ Exe = 'MemProcFS.exe'; File = '*-win_x64-latest.zip'; Folder = 'memprocfs'; Program = 'MemProcFS.exe' }
+    'YARAHQ/yara-forge'          = @{ Exe = 'yara-rules-core.yar'; File = 'yara-forge-rules-core.zip'; Folder = 'yara-forge'; Program = 'yara-rules-core.yar' }
+}
+
+# Other modules a PowerShell module needs but doesn't install by itself.
+$psModuleExtras = @{
+    'Microsoft-Extractor-Suite' = @(
+        'ExchangeOnlineManagement', 'Az.Accounts'
+        # The parts of Microsoft.Graph it uses. All of Microsoft.Graph is about 40 modules.
+        'Microsoft.Graph.Applications'
+        'Microsoft.Graph.Authentication'
+        'Microsoft.Graph.Groups'
+        'Microsoft.Graph.Identity.DirectoryManagement'
+        'Microsoft.Graph.Identity.SignIns'
+        'Microsoft.Graph.Mail'
+        'Microsoft.Graph.Security'
+        'Microsoft.Graph.Users'
+    )
 }
 
 function Show-CategoryMenu {
@@ -430,6 +461,17 @@ function Install-GitHubTool([string]$Repo) {
         'cyberchef' { Add-StartMenuShortcut 'CyberChef' (Join-Path $folder $tool.Exe) }   # a web page that runs offline
         # Hashcat expects to be run from its own folder.
         'hashcat' { Add-StartMenuShortcut 'Hashcat folder' $folder }
+        'memprocfs' {
+            # Dokany is the driver that shows the memory capture as a drive.
+            Install-WingetApp -Name 'Dokany' -Id 'dokan-dev.Dokany' -Exact
+            Add-ToUserPath $folder
+        }
+        'yara-forge' {
+            # Rules, not a program: "yara-forge FILE" scans with them.
+            $bin = Join-Path $toolsDir 'bin'
+            Set-Content (Join-Path $bin 'yara-forge.cmd') '@yara -w "%~dp0..\yara-forge\yara-rules-core.yar" %*' -Encoding ASCII
+            Add-ToUserPath $bin
+        }
         default { Add-ToUserPath $folder }
     }
     Write-Host "$($tool.Exe) $($release.tag_name) installed to $folder"
@@ -475,6 +517,24 @@ function Install-NetworkMiner {
     Add-StartMenuShortcut 'NetworkMiner' (Join-Path $folder 'NetworkMiner.exe')
 }
 
+function Get-MissingPSModule([string]$Name) {
+    $folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Modules'
+    @($Name) + @($psModuleExtras[$Name]) | Where-Object { $_ -and -not (Test-Path (Join-Path $folder $_)) }
+}
+
+function Install-PSModule([string]$Name) {
+    if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
+        Install-WingetApp -Name 'PowerShell 7' -Id 'Microsoft.PowerShell' -Exact
+        Update-SessionPath
+    }
+    $names = (@($Name) + @($psModuleExtras[$Name]) | Where-Object { $_ } | ForEach-Object { "'$_'" }) -join ', '
+    & pwsh -NoProfile -Command "`$ProgressPreference = 'SilentlyContinue'; Install-PSResource -Name $names -Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense"
+    # Checked this way because it can print errors about a lookup that didn't matter.
+    $missing = @(Get-MissingPSModule $Name)
+    if ($missing) { throw "not installed: $($missing -join ', ')" }
+    Write-Host "$Name installed for PowerShell 7"
+}
+
 function Install-Bookmarks([string]$Group) {
     # Only adds or refreshes the shortcuts listed here; anything else in the folder stays.
     $folder = Join-Path $bookmarksDir $Group
@@ -496,6 +556,7 @@ function Install-App($App) {
         switch ($App.Kind) {
             'uv' { Install-UvTool $App.Id }
             'github' { Install-GitHubTool $App.Id }
+            'psmodule' { Install-PSModule $App.Id }
             'links' { Install-Bookmarks $App.Id }
             'zimmerman' { Install-ZimmermanTools }
             'networkminer' { Install-NetworkMiner }
@@ -509,11 +570,12 @@ function Install-App($App) {
 # For tools winget doesn't know about.
 function Test-NonWingetApp($App) {
     switch ($App.Kind) {
-        'uv' { [bool]((Get-Command uv -ErrorAction SilentlyContinue) -and ((& uv tool list 2>$null) -match "^$(($App.Id -split '[@ ]')[0]) ")) }
+        'uv' { [bool]((Get-Command uv -ErrorAction SilentlyContinue) -and ((& uv tool list 2>$null) -match "^$(($App.Id -split '[@ \[]')[0]) ")) }
         'github' {
             $tool = $githubTools[$App.Id]
             Test-Path (Join-Path $toolsDir "$(if ($tool.Folder) { $tool.Folder } else { 'bin' })\$($tool.Exe)")
         }
+        'psmodule' { -not (Get-MissingPSModule $App.Id) }
         'links' { Test-Path (Join-Path $bookmarksDir $App.Id) }
         'zimmerman' { Test-Path (Join-Path $toolsDir 'ZimmermanTools\net') }
         'networkminer' { Test-Path (Join-Path $toolsDir 'NetworkMiner\NetworkMiner.exe') }

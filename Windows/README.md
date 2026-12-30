@@ -223,6 +223,10 @@ Installs tools picked from four menus: **Incident Response**, **OSINT**, **Secur
 - Disks and files: bulk_extractor, TestDisk and PhotoRec, DB Browser for SQLite. For disk imaging, get FTK Imager from its maker, Exterro; it isn't in `winget`.
 - Ghidra (reverse engineering) and MVT (checks phones for spyware; some features only work on Mac and Linux).
 - CyberChef (decodes and untangles data; works offline from its Start menu shortcut), dnSpyEx (takes apart .NET programs) and System Informer (inspects running processes).
+- Memory and malware: MemProcFS (browse a memory capture like a drive), YARA Forge rules (thousands of ready-made malware rules; scan with `yara-forge FILE`), Detect It Easy (identifies unknown files) and HxD (hex editor).
+- Browser, email and documents: Hindsight (browser history), extract-msg (saved Outlook emails) and peepdf (suspicious PDFs).
+- Collecting evidence: Acquire (from this PC or a disk image), Dissect (searches disk images, with `target-query` and `target-shell`) and PersistenceSniper (finds what malware set to start automatically).
+- Microsoft 365, Entra and Azure: Microsoft-Extractor-Suite (collects logs) and Monkey365 (reviews settings). They run in PowerShell 7 (`pwsh`) and ask you to sign in.
 
 **OSINT** (open-source intelligence) — tools for researching people, domains and websites from public sources:
 
@@ -255,8 +259,9 @@ Running it again refreshes these links and leaves anything you've added alone. S
 
 **Where they come from:**
 
-- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, SSLyze, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack and Instaloader. `uv` is installed if it's missing, and so is Git for theHarvester.
-- **Downloaded to `%LOCALAPPDATA%\Programs\cyber-tools`:** capa, Hayabusa, Chainsaw, CyberChef, bulk_extractor, Ghidra, Amass, Subfinder, httpx, gowitness, Nuclei, Hashcat, NetworkMiner and the Zimmerman tools. Ghidra also installs Java 25, and Hashcat installs 7-Zip if it's missing. CyberChef, Ghidra, NetworkMiner, and the Hashcat and Zimmerman tools folders get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
+- **Python tools, using `uv`:** Volatility 3 (`vol`), oletools (`olevba` and others), Plaso, MVT, sqlmap, SSLyze, Sherlock, Maigret, GHunt, theHarvester, dnstwist, Shodan, waybackpack, Instaloader, Hindsight, extract-msg, peepdf, Dissect and Acquire. `uv` is installed if it's missing, and so is Git for theHarvester.
+- **Downloaded to `%LOCALAPPDATA%\Programs\cyber-tools`:** capa, Hayabusa, Chainsaw, CyberChef, bulk_extractor, Ghidra, Amass, Subfinder, httpx, gowitness, Nuclei, Hashcat, NetworkMiner, MemProcFS, the YARA Forge rules and the Zimmerman tools. Ghidra also installs Java 25, and Hashcat installs 7-Zip if it's missing. CyberChef, Ghidra, NetworkMiner, and the Hashcat and Zimmerman tools folders get Start menu shortcuts. Open a new terminal to use the command-line tools; a few, such as `EvtxECmd`, are in their own subfolder.
+- **From the PowerShell Gallery, for PowerShell 7:** Microsoft-Extractor-Suite, Monkey365 and PersistenceSniper. PowerShell 7 is installed if it's missing.
 - **From `winget`:** everything else.
 
 **Good to know:**
@@ -265,10 +270,13 @@ Running it again refreshes these links and leaves anything you've added alone. S
 - **Plaso** is held at its October 2026 release, because newer versions of the libraries it uses break it. `04.Update-Windows.ps1` won't move it.
 - **MVT** needs known spyware indicators before its first check: run `mvt-ios download-iocs`.
 - **Hashcat** has to be run from its own folder; open it from the Start menu shortcut.
+- **MemProcFS** also installs Dokany, the driver that shows the capture as a drive; restart if it asks. Open a capture with `memprocfs -device FILE`.
+- **Microsoft-Extractor-Suite** makes an `Output` folder wherever you are when you load it, so go to your case folder first, then run `Import-Module Microsoft-Extractor-Suite`.
+- **YARA Forge** needs YARA, which is also in this menu.
 - **Suricata** needs Npcap to capture live traffic; Nmap's installer includes it.
 - **ClamAV** needs a `freshclam.conf` and a run of `freshclam` before its first scan.
 - Antivirus software may flag some of these tools. Check before installing them on a work PC.
-- `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones, pick them again in this script.
+- `04.Update-Windows.ps1` updates the `winget` and `uv` tools. To update the downloaded ones and the PowerShell modules, pick them again in this script.
 - Only scan or investigate systems and people you're authorised to.
 
 ---

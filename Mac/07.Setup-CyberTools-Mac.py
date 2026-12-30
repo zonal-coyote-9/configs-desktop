@@ -49,6 +49,7 @@ class App:
     #   "uv"        - Python command-line tool from PyPI, installed with uv. Anything after the
     #                 name is passed to "uv tool install" as extra options.
     #   "github"    - standalone program from a GitHub release (see GITHUB_TOOLS)
+    #   "psmodule"  - PowerShell module from the PowerShell Gallery (see PS_MODULE_EXTRAS)
     #   "zimmerman" - Eric Zimmerman's forensic tools
     #   "links"     - a folder of website shortcuts on the Desktop (see BOOKMARKS)
     kind: str
@@ -67,6 +68,11 @@ GITHUB_TOOLS = {
     "Yamato-Security/hayabusa": ("hayabusa", r"-mac-aarch64\.zip$", r"-mac-x64\.zip$"),
     "WithSecureLabs/chainsaw": ("chainsaw", r"_all_platforms\+rules\.zip$", r"_all_platforms\+rules\.zip$"),
     "gchq/CyberChef": ("cyberchef", r"^CyberChef_.*\.zip$", r"^CyberChef_.*\.zip$"),
+    "ufrisk/MemProcFS": ("memprocfs", r"-macOS-.*\.zip$", r"-macOS-.*\.zip$"),
+    "YARAHQ/yara-forge": ("yara-forge", r"-rules-core\.zip$", r"-rules-core\.zip$"),
+    "horsicq/DIE-engine": ("die", r"_mac_portable_arm64_qt6\.zip$", r"_mac_portable_x86_64_qt6\.zip$"),
+    "tclahr/uac": ("uac", r"^uac-.*\.tar\.gz$", r"^uac-.*\.tar\.gz$"),
+    "ydkhatri/mac_apt": ("mac_apt", r"^mac_apt-macos-arm64\.zip$", r"^mac_apt-macos-x64\.zip$"),
 }
 # Ones that need the files released with them, so the whole download is kept:
 # GitHub repo -> (program inside it for Apple silicon, for Intel)
@@ -74,6 +80,28 @@ GITHUB_FOLDERS = {
     "Yamato-Security/hayabusa": (r"^hayabusa-.*-mac-aarch64$", r"^hayabusa-.*-mac-x64$"),
     "WithSecureLabs/chainsaw": (r"^chainsaw_aarch64-apple-darwin$", r"^chainsaw_x86_64-apple-darwin$"),
     "gchq/CyberChef": (r"^CyberChef_.*\.html$", r"^CyberChef_.*\.html$"),  # a web page that runs offline
+    "ufrisk/MemProcFS": (r"^memprocfs$", r"^memprocfs$"),
+    "YARAHQ/yara-forge": (r"^yara-rules-core\.yar$", r"^yara-rules-core\.yar$"),  # rules, not a program
+    "horsicq/DIE-engine": (r"^die$", r"^die$"),
+    "tclahr/uac": (r"^uac$", r"^uac$"),
+    "ydkhatri/mac_apt": (r"^mac_apt$", r"^mac_apt$"),
+}
+
+# Other modules a PowerShell module needs but doesn't install by itself.
+PS_MODULES_DIR = Path.home() / ".local" / "share" / "powershell" / "Modules"
+PS_MODULE_EXTRAS = {
+    "Microsoft-Extractor-Suite": [
+        "ExchangeOnlineManagement", "Az.Accounts",
+        # The parts of Microsoft.Graph it uses. All of Microsoft.Graph is about 40 modules.
+        "Microsoft.Graph.Applications",
+        "Microsoft.Graph.Authentication",
+        "Microsoft.Graph.Groups",
+        "Microsoft.Graph.Identity.DirectoryManagement",
+        "Microsoft.Graph.Identity.SignIns",
+        "Microsoft.Graph.Mail",
+        "Microsoft.Graph.Security",
+        "Microsoft.Graph.Users",
+    ],
 }
 
 ZIMMERMAN_URL = "https://tools.ericzimmermanstools.com"
@@ -113,6 +141,19 @@ CATEGORIES = [
         App("DB Browser for SQLite (browser and phone databases)", "cask", "db-browser-for-sqlite"),
         App("CyberChef (decode and untangle data)", "github", "gchq/CyberChef"),
         App("Lynis (audit this Mac's security settings)", "formula", "lynis"),
+        App("MemProcFS (browse a memory capture like a drive)", "github", "ufrisk/MemProcFS"),
+        App("YARA Forge rules (ready-made malware rules for YARA)", "github", "YARAHQ/yara-forge"),
+        App("Hindsight (browser history timelines)", "uv", "pyhindsight"),
+        App("extract-msg (read saved Outlook emails)", "uv", "extract-msg"),
+        App("peepdf (suspicious PDF files)", "uv", "peepdf-3"),
+        App("Dissect (search disk images for evidence)", "uv", "dissect-target[full]"),
+        App("Acquire (collect evidence from a disk image)", "uv", "acquire"),
+        App("UAC (collect evidence from this Mac)", "github", "tclahr/uac"),
+        App("mac_apt (examine Mac disk images)", "github", "ydkhatri/mac_apt"),
+        App("Hex Fiend (hex editor - counterpart to HxD)", "cask", "hex-fiend"),
+        App("Detect It Easy (identify unknown files)", "github", "horsicq/DIE-engine"),
+        App("Microsoft-Extractor-Suite (collect Microsoft 365 and Entra logs)", "psmodule", "Microsoft-Extractor-Suite"),
+        App("Monkey365 (review Microsoft 365, Entra and Azure settings)", "psmodule", "monkey365"),
     ]),
     ("OSINT", [
         App("Maltego (link analysis)", "cask", "maltego"),
@@ -347,14 +388,33 @@ def write_program(path, content):
     temp.replace(path)
 
 
+def launcher_script(target):
+    """The command that starts a tool kept in its own folder."""
+    if target.suffix == ".html":
+        return f'#!/bin/sh\nexec open "{target}" "$@"\n'
+    if target.suffix == ".yar":  # rules: "yara-forge FILE" scans with them
+        return f'#!/bin/sh\nexec yara -w "{target}" "$@"\n'
+    if target.name == "uac":  # only runs from its own folder
+        return f'#!/bin/sh\ncd "{target.parent}" && exec ./uac "$@"\n'
+    return f'#!/bin/sh\nexec "{target}" "$@"\n'
+
+
 def install_tool_folder(repo, command, content):
     """Unpack a whole release into TOOLS_DIR, replacing the previous version (old rules
     left behind would still be used), and add a command that runs it."""
     folder = TOOLS_DIR / command
     unpacked = TOOLS_DIR / f"{command}.new"
     shutil.rmtree(unpacked, ignore_errors=True)
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        archive.extractall(unpacked)
+    unpacked.mkdir(parents=True)
+    # macOS's tar also reads zips, and keeps the links and permissions inside Mac apps. It needs a
+    # real file for that, not a stream.
+    download_file = TOOLS_DIR / f"{command}.download"
+    download_file.write_bytes(content)
+    try:
+        if subprocess.run(["/usr/bin/tar", "-xf", str(download_file), "-C", str(unpacked)]).returncode != 0:
+            raise RuntimeError(f"couldn't unpack the {command} download")
+    finally:
+        download_file.unlink()
     pattern = GITHUB_FOLDERS[repo][0 if platform.machine() == "arm64" else 1]
     program = next((p for p in unpacked.rglob("*") if p.is_file() and re.search(pattern, p.name)), None)
     if not program:
@@ -364,8 +424,7 @@ def install_tool_folder(repo, command, content):
         shutil.rmtree(folder)
     unpacked.rename(folder)
     target = folder / program.relative_to(unpacked)
-    opener = "open " if target.suffix == ".html" else ""
-    write_program(BIN_DIR / command, f'#!/bin/sh\nexec {opener}"{target}" "$@"\n'.encode())
+    write_program(BIN_DIR / command, launcher_script(target).encode())
 
 
 def install_github_tool(repo):
@@ -435,6 +494,24 @@ def install_zimmerman_tools():
         raise RuntimeError(f"couldn't download {', '.join(failed)}")
 
 
+def missing_ps_modules(name):
+    return [m for m in [name, *PS_MODULE_EXTRAS.get(name, [])] if not (PS_MODULES_DIR / m).is_dir()]
+
+
+def install_ps_module(name):
+    if not shutil.which("pwsh") and not run(["brew", "install", "powershell"]):
+        raise RuntimeError("PowerShell is needed to run it")
+    names = ", ".join(f"'{m}'" for m in [name, *PS_MODULE_EXTRAS.get(name, [])])
+    subprocess.run(["pwsh", "-NoProfile", "-Command",
+                    f"$ProgressPreference = 'SilentlyContinue'; Install-PSResource -Name {names} "
+                    "-Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense"])
+    # Checked this way because it can print errors about a lookup that didn't matter.
+    missing = missing_ps_modules(name)
+    if missing:
+        raise RuntimeError(f"not installed: {', '.join(missing)}")
+    print(f"{name} installed - run pwsh to use it")
+
+
 def install_bookmarks(group):
     """Only adds or refreshes the shortcuts listed here; anything else in the folder stays."""
     folder = BOOKMARKS_DIR / group
@@ -459,9 +536,17 @@ def install_app(app):
             return False
         ensure_bin_dir_on_path()
         return run(["uv", "tool", "install", *app.id.split()])
-    if app.kind in ("github", "zimmerman"):
+    if app.kind in ("github", "zimmerman", "psmodule"):
         try:
-            install_github_tool(app.id) if app.kind == "github" else install_zimmerman_tools()
+            if app.kind == "github":
+                install_github_tool(app.id)
+            elif app.kind == "psmodule":
+                install_ps_module(app.id)
+            else:
+                install_zimmerman_tools()
+            # It won't start without macFUSE, which shows the memory capture as a drive.
+            if app.id == "ufrisk/MemProcFS":
+                return run(["brew", "install", "--cask", "macfuse"])
             return True
         except (OSError, RuntimeError, KeyError, ValueError, zipfile.BadZipFile) as e:
             print(f"Warning: {app.name}: {e}")
@@ -538,9 +623,11 @@ def report_tools():
             if app.kind == "tap":
                 found = all(i.rsplit("/", 1)[1] in formulae | casks for i in app.id.split())
             elif app.kind == "uv":
-                found = app.id.split()[0] in uv_tools
+                found = re.split(r"[ \[]", app.id)[0] in uv_tools
             elif app.kind == "github":
                 found = (BIN_DIR / GITHUB_TOOLS[app.id][0]).exists()
+            elif app.kind == "psmodule":
+                found = not missing_ps_modules(app.id)
             elif app.kind == "links":
                 found = (BOOKMARKS_DIR / app.id).is_dir()
             elif app.kind == "zimmerman":

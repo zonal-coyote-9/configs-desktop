@@ -65,6 +65,7 @@ done
 #   uv      - Python command-line tool installed with uv, from PyPI unless the id is
 #             "name@git+URL". Anything after the name is passed on as extra options.
 #   github  - standalone program from a GitHub release (see github_tool_info)
+#   psmodule - PowerShell module from the PowerShell Gallery (see ps_module_names)
 #   links   - a folder of website shortcuts on the Desktop (see BOOKMARKS)
 #   maltego / zimmerman / networkminer - downloaded from their makers' sites
 cat_ir=(
@@ -97,6 +98,18 @@ cat_ir=(
     "DB Browser for SQLite (browser and phone databases)|dnf|sqlitebrowser"
     "CyberChef (decode and untangle data)|github|gchq/CyberChef"
     "Lynis (audit this machine's security settings)|dnf|lynis"
+    "MemProcFS (browse a memory capture like a drive)|github|ufrisk/MemProcFS"
+    "YARA Forge rules (ready-made malware rules for YARA)|github|YARAHQ/yara-forge"
+    "Hindsight (browser history timelines)|uv|pyhindsight"
+    "extract-msg (read saved Outlook emails)|uv|extract-msg"
+    "peepdf (suspicious PDF files)|uv|peepdf-3"
+    "Dissect (search disk images for evidence)|uv|dissect-target[full]"
+    "Acquire (collect evidence from a disk image)|uv|acquire"
+    "UAC (collect evidence from this machine)|github|tclahr/uac"
+    "GHex (hex editor - counterpart to HxD)|dnf|ghex"
+    "Detect It Easy (identify unknown files)|flatpak|io.github.horsicq.detect-it-easy"
+    "Microsoft-Extractor-Suite (collect Microsoft 365 and Entra logs)|psmodule|Microsoft-Extractor-Suite"
+    "Monkey365 (review Microsoft 365, Entra and Azure settings)|psmodule|monkey365"
 )
 cat_osint=(
     "Maltego (link analysis)|maltego|maltego"
@@ -230,6 +243,11 @@ github_tool_info() {
         Yamato-Security/hayabusa) [[ $arm -eq 1 ]] && echo 'hayabusa -lin-aarch64-musl\.zip$' || echo 'hayabusa -lin-x64-musl\.zip$' ;;
         WithSecureLabs/chainsaw) echo 'chainsaw _all_platforms\+rules\.zip$' ;;
         gchq/CyberChef) echo 'cyberchef ^CyberChef_.*\.zip$' ;;
+        ufrisk/MemProcFS) [[ $arm -eq 1 ]] && echo 'memprocfs -linux_aarch64-.*\.tar\.gz$' || echo 'memprocfs -linux_x64-.*\.tar\.gz$' ;;
+        YARAHQ/yara-forge) echo 'yara-forge -rules-core\.zip$' ;;
+        tclahr/uac) echo 'uac ^uac-.*\.tar\.gz$' ;;
+        # Not in the menus: installed when a PowerShell module is picked. The rpm is Intel/AMD only.
+        PowerShell/PowerShell) [[ $arm -eq 1 ]] && echo 'pwsh -linux-arm64\.tar\.gz$' || echo 'pwsh \.rh\.x86_64\.rpm$' ;;
     esac
 }
 
@@ -240,7 +258,29 @@ github_folder_program() {
         Yamato-Security/hayabusa) echo 'hayabusa-*-lin-*' ;;
         WithSecureLabs/chainsaw) echo "chainsaw_$(uname -m)-unknown-linux-gnu" ;;
         gchq/CyberChef) echo 'CyberChef_*.html' ;;   # a web page that runs offline
+        ufrisk/MemProcFS) echo 'memprocfs' ;;
+        YARAHQ/yara-forge) echo 'yara-rules-core.yar' ;;   # rules, not a program
+        tclahr/uac) echo 'uac' ;;
+        PowerShell/PowerShell) [[ "$(uname -m)" == "aarch64" ]] && echo 'pwsh' ;;
     esac
+}
+
+# Prints a PowerShell module's name and the other modules it needs but doesn't install by itself.
+PS_MODULES_DIR="$HOME/.local/share/powershell/Modules"
+ps_module_names() {
+    echo "$1"
+    case "$1" in
+        # The last ones are the parts of Microsoft.Graph it uses. All of Microsoft.Graph is about 40 modules.
+        Microsoft-Extractor-Suite) printf '%s\n' ExchangeOnlineManagement Az.Accounts \
+            Microsoft.Graph.{Applications,Authentication,Groups,Identity.DirectoryManagement,Identity.SignIns,Mail,Security,Users} ;;
+    esac
+}
+
+ps_modules_installed() {
+    local module
+    for module in $(ps_module_names "$1"); do
+        [[ -d "$PS_MODULES_DIR/$module" ]] || return 1
+    done
 }
 #endregion
 
@@ -276,8 +316,9 @@ if [[ $REPORT -eq 1 ]]; then
                 flatpak) grep -qx "$id" <<< "$flatpaks" ;;
                 dnf|osquery) rpm -q "$id" >/dev/null 2>&1 ;;
                 msrepo) read -ra pkgs <<< "$id"; rpm -q "${pkgs[@]}" >/dev/null 2>&1 ;;
-                uv) grep -q "^${id%%[@ ]*} " <<< "$uv_tools" ;;
+                uv) grep -q "^${id%%[@ []*} " <<< "$uv_tools" ;;
                 github) read -r tool_command _ <<< "$(github_tool_info "$id")"; [[ -x "$BIN_DIR/$tool_command" ]] ;;
+                psmodule) ps_modules_installed "$id" ;;
                 links) [[ -d "$BOOKMARKS_DIR/$id" ]] ;;
                 maltego) rpm -q maltego >/dev/null 2>&1 ;;
                 zimmerman) [[ -d "$TOOLS_DIR/zimmerman" ]] ;;
@@ -374,6 +415,7 @@ selected_dnf=()
 selected_msrepo=()
 selected_uv=()
 selected_github=()
+selected_psmodule=()
 selected_links=()
 want_osquery=0
 want_maltego=0
@@ -387,6 +429,7 @@ for entry in "${selected_apps[@]}"; do
         msrepo) read -ra pkgs <<< "$id"; selected_msrepo+=("${pkgs[@]}") ;;
         uv) selected_uv+=("$id") ;;
         github) selected_github+=("$id") ;;
+        psmodule) selected_psmodule+=("$id") ;;
         links) selected_links+=("$id") ;;
         osquery) want_osquery=1 ;;
         maltego) want_maltego=1 ;;
@@ -445,17 +488,27 @@ fi
 
 # Unpacks a whole release into TOOLS_DIR, replacing the previous version (old rules left
 # behind would still be used), and adds a command that runs it.
-install_tool_folder() {   # ZIP COMMAND PROGRAM
-    local zip="$1" cmd="$2" dir="$TOOLS_DIR/$2" program opener=""
+install_tool_folder() {   # ARCHIVE COMMAND PROGRAM
+    local archive="$1" cmd="$2" dir="$TOOLS_DIR/$2" program start
     rm -rf "$dir.new"
-    mkdir -p "$dir.new" "$BIN_DIR" && unzip -qo "$zip" -d "$dir.new" || return 1
+    mkdir -p "$dir.new" "$BIN_DIR" || return 1
+    case "$archive" in
+        *.tar.gz) tar xzf "$archive" -C "$dir.new" ;;
+        *) unzip -qo "$archive" -d "$dir.new" ;;
+    esac || return 1
     program=$(find "$dir.new" -type f -name "$3" | head -1)
     [[ -n "$program" ]] || { echo "The $cmd program isn't in its download" >&2; return 1; }
     chmod +x "$program"
     rm -rf "$dir"
     mv "$dir.new" "$dir" || return 1
-    [[ "$program" == *.html ]] && opener="xdg-open "
-    printf '#!/bin/sh\nexec %s"%s" "$@"\n' "$opener" "$dir/${program#"$dir.new/"}" > "$BIN_DIR/$cmd"
+    program="$dir/${program#"$dir.new/"}"
+    case "$program" in
+        *.html) start="exec xdg-open \"$program\"" ;;
+        *.yar) start="exec yara -w \"$program\"" ;;   # rules: "yara-forge FILE" scans with them
+        */uac) start="cd \"$(dirname "$program")\" && exec ./uac" ;;   # only runs from its own folder
+        *) start="exec \"$program\"" ;;
+    esac
+    printf '#!/bin/sh\n%s "$@"\n' "$start" > "$BIN_DIR/$cmd"
     chmod +x "$BIN_DIR/$cmd"
 }
 
@@ -479,7 +532,9 @@ for a in release["assets"]:
     # GitHub publishes a SHA-256 for each file; refuse anything that doesn't match it.
     if curl -fsSL -o "$tmp/$name" "$url" &&
         [[ "$digest" == "sha256:$(sha256sum "$tmp/$name" | cut -d' ' -f1)" ]] &&
-        if [[ -n "$folder_program" ]]; then
+        if [[ "$name" == *.rpm ]]; then
+            sudo dnf install -y "$tmp/$name"
+        elif [[ -n "$folder_program" ]]; then
             install_tool_folder "$tmp/$name" "$cmd" "$folder_program"
         else
             case "$name" in
@@ -491,12 +546,21 @@ for a in release["assets"]:
             mkdir -p "$BIN_DIR" && install -m 755 "$tmp/$cmd" "$BIN_DIR/$cmd"
         fi; then
         rm -rf "$tmp"
-        log "$cmd" "$tag installed to $BIN_DIR"
+        [[ "$name" == *.rpm ]] && log "$cmd" "$tag installed" || log "$cmd" "$tag installed to $BIN_DIR"
     else
         rm -rf "$tmp"
         echo "$name: download failed or its checksum is missing or wrong" >&2
         return 1
     fi
+}
+
+install_ps_module() {
+    local names
+    command -v pwsh >/dev/null 2>&1 || [[ -x "$BIN_DIR/pwsh" ]] || install_github_tool PowerShell/PowerShell || return 1
+    names=$(ps_module_names "$1" | sed "s/.*/'&'/" | paste -sd, -)
+    PATH="$BIN_DIR:$PATH" pwsh -NoProfile -Command "\$ProgressPreference = 'SilentlyContinue'; Install-PSResource -Name $names -Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense"
+    # Checked this way because it can print errors about a lookup that didn't matter.
+    ps_modules_installed "$1" && log "$1" "installed - run pwsh to use it"
 }
 
 # The author's own downloader only handles Windows paths, so fetch the .NET builds
@@ -619,8 +683,13 @@ fi
 if [[ ${#selected_github[@]} -gt 0 || $want_zimmerman -eq 1 || $want_networkminer -eq 1 ]]; then
     sudo dnf install -y unzip
 fi
+# MemProcFS shows a memory capture as a drive through FUSE.
+[[ " ${selected_github[*]} " == *" ufrisk/MemProcFS "* ]] && sudo dnf install -y fuse fuse-libs
 for repo in "${selected_github[@]}"; do
     install_github_tool "$repo" || log "$repo" "WARNING: failed to install"
+done
+for module in "${selected_psmodule[@]}"; do
+    install_ps_module "$module" || log "$module" "WARNING: failed to install"
 done
 if [[ $want_zimmerman -eq 1 ]]; then
     sudo dnf install -y dotnet-runtime-10.0
